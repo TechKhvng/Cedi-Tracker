@@ -26,6 +26,7 @@
     <input id="lkPin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="PIN" aria-label="PIN">
     <input id="lkPin2" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Confirm PIN" aria-label="Confirm PIN" hidden>
     <button class="add" id="lkGo">Unlock</button>
+    <button class="ghost" id="lkRestore" hidden>I already have a backup. Restore it</button>
     <button class="ghost" id="lkBio" hidden>Use fingerprint / face</button>
     <button class="ghost" id="lkForgot">Forgot PIN?</button>
     <p class="err" id="lkMsg" style="margin-top:10px" role="alert"></p>
@@ -170,6 +171,8 @@
     <button data-pg="debts">Debts</button>
     <button data-pg="exp">Expecting</button>
     <button data-pg="rec">Recurring</button>
+    <button data-pg="tithe" id="navTithe" hidden>Tithe</button>
+    <button data-pg="charity" id="navCharity" hidden>Charity</button>
     <button data-pg="set">Settings</button>
     <button data-pg="about">About</button>
   </nav>
@@ -323,6 +326,10 @@
 <div class="card"><h2>Your recurring entries</h2><div id="rlist"></div></div>
 </section>
 
+<!-- TITHE / CHARITY (filled by script) -->
+<section class="pg" id="pg-tithe" hidden></section>
+<section class="pg" id="pg-charity" hidden></section>
+
 <!-- SETTINGS -->
 <section class="pg" id="pg-set" hidden>
 <div class="card"><h2>Security</h2>
@@ -355,6 +362,7 @@
 <select id="nstyle"><option value="both">Phone notification and pop-up in the app</option><option value="sys">Phone notification only</option><option value="app">Pop-up in the app only</option></select>
 <label class="opt"><input type="checkbox" id="nbud">Budget alerts at 25%, 50%, 75% and 100%</label>
 <label class="opt"><input type="checkbox" id="nxr">Reminders for money I am expecting</label>
+<label class="opt"><input type="checkbox" id="ngiv">Reminders for tithe and charity</label>
 <label class="opt"><input type="checkbox" id="nmorn">Morning summary of yesterday</label>
 <label class="lbl" for="nmt">Morning time</label><input type="time" id="nmt">
 <label class="opt"><input type="checkbox" id="neve">Night summary of today</label>
@@ -364,6 +372,10 @@
 <label class="opt"><input type="checkbox" id="nexp">Money out</label>
 <label class="opt"><input type="checkbox" id="nbal">Balance (left out while your balance is hidden)</label>
 <p class="empty" style="margin-top:8px">A web app cannot wake your phone while it is closed. Summaries appear when the app is open at the set time, or the next time you open it after that time. Budget alerts appear as soon as you add an entry.</p></div>
+
+<div class="card" id="givCard"><h2>Tithe and charity</h2>
+<p class="empty" style="margin-bottom:10px">Work out what to give each month. A section you set up appears in the menu, adds up day by day, and reminds you at the end of the month to tap Paid or Not paid.</p>
+<div id="givSet"></div></div>
 
 <div class="card"><h2>App tour</h2>
 <p class="empty" style="margin-bottom:10px">A short walk through the main features of the app. You can skip it at any time.</p>
@@ -388,9 +400,9 @@
 <!-- ABOUT -->
 <section class="pg" id="pg-about" hidden>
 <div class="card"><h2>About Cedi Tracker</h2>
-<p class="empty" style="line-height:1.6;color:var(--ink)">Cedi Tracker is a simple personal finance app for tracking money received and spent, monthly budgets, savings, investments and debts. Version 3.8.</p>
+<p class="empty" style="line-height:1.6;color:var(--ink)">Cedi Tracker is a simple personal finance app for tracking money received and spent, monthly budgets, savings, investments and debts. Version 3.9.</p>
 <div class="gh">What it does</div>
-<p class="empty" style="line-height:1.6">Daily, weekly and monthly totals, spending by category, budget alerts, linked savings, investment and debt records, Excel and text statements, up to 3 profiles, a PIN lock and daily summaries.</p>
+<p class="empty" style="line-height:1.6">Daily, weekly and monthly totals, spending by category, budget alerts, linked savings, investment and debt records, Excel and text statements, tithe and charity tracking, up to 3 profiles, a PIN lock and daily summaries.</p>
 <button class="pd" id="tourAbout" style="margin:10px 0">Take the app tour</button>
 <div class="gh">Your data</div>
 <p class="empty" style="line-height:1.6">Everything is stored only on this phone, in this browser. Nothing is sent to a server. Download a backup regularly from Settings, and protect it with a password.</p>

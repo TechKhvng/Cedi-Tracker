@@ -31,7 +31,7 @@ function sfxFor(id){return id==='p1'?'':'-'+id}
 var SFX=sfxFor(PID);
 function K(b){return b+SFX}
 var KEY=K('cedi-tracker-v1'),CK=K('cedi-tracker-cats-v1'),BK=K('cedi-tracker-budgets-v1'),DK=K('cedi-tracker-debts-v1'),CUK=K('cedi-tracker-cur-v1'),FK=K('cedi-tracker-bflags-v1'),MK=K('cedi-tracker-mig2'),OPK=K('cedi-tracker-open-v1'),EK=K('cedi-tracker-expect-v1'),SK=K('cedi-tracker-setup-v1'),ATK=K('cedi-tracker-thr-v1'),PVK=K('cedi-tracker-preconv-v1'),RCK=K('cedi-tracker-recur-v1'),LBK=K('cedi-tracker-lastbk-v1');
-var BASES=['cedi-tracker-v1','cedi-tracker-cats-v1','cedi-tracker-budgets-v1','cedi-tracker-debts-v1','cedi-tracker-cur-v1','cedi-tracker-bflags-v1','cedi-tracker-mig2','cedi-tracker-open-v1','cedi-tracker-expect-v1','cedi-tracker-setup-v1','cedi-tracker-thr-v1','cedi-tracker-preconv-v1','cedi-tracker-recur-v1','cedi-tracker-lastbk-v1'];
+var BASES=['cedi-tracker-v1','cedi-tracker-cats-v1','cedi-tracker-budgets-v1','cedi-tracker-debts-v1','cedi-tracker-cur-v1','cedi-tracker-bflags-v1','cedi-tracker-mig2','cedi-tracker-open-v1','cedi-tracker-expect-v1','cedi-tracker-setup-v1','cedi-tracker-thr-v1','cedi-tracker-preconv-v1','cedi-tracker-recur-v1','cedi-tracker-lastbk-v1','cedi-tracker-giving-v1'];
 var NK='cedi-tracker-name-v1',HK='cedi-tracker-hide-v1',NSK='cedi-tracker-settings-v1',NLK='cedi-tracker-nlast-v1',LKM='cedi-tracker-lock-v1',LOM='cedi-tracker-lockout-v1',LKK=(AP.own?LKM+SFX:LKM),LOK=(AP.own?LOM+SFX:LOM),SWK='cedi-tracker-swflag-v1',TK='cedi-tracker-tour-v1',RK='cedi-tracker-rates-v1';
 
 /* ---------- data ---------- */
@@ -59,6 +59,30 @@ function save(){jset(KEY,items)}
 function dsave(){jset(DK,debts)}
 function bsaveB(){jset(BK,budgets)}
 var mainName=ls(NK,''),uname=AP.owner||mainName;
+
+/* tithe and charity settings and records (one set per profile) */
+var GKINDS=['tithe','charity'],GK=K('cedi-tracker-giving-v1');
+function gclean(g){
+ var o={tithe:null,charity:null,recs:[]},DT=/^\d{4}-\d{2}-\d{2}$/,MT=/^\d{4}-\d{2}$/;
+ if(!g||typeof g!=='object'||Array.isArray(g))return o;
+ GKINDS.forEach(function(k){
+  var c=g[k];if(!c||typeof c!=='object'||Array.isArray(c))return;
+  var pct=+c.pct;if(!(pct>0&&pct<=100))return;
+  var costs=[];
+  if(Array.isArray(c.costs))c.costs.forEach(function(x){if(typeof x!=='string')return;x=x.trim().slice(0,60);if(x&&!reserved(x)&&costs.indexOf(x)<0)costs.push(x)});
+  o[k]={pct:Math.round(pct*100)/100,basis:c.basis==='net'?'net':'gross',costs:costs,start:MT.test(c.start)?c.start:today().slice(0,7),rec:c.rec!==false};
+ });
+ if(Array.isArray(g.recs))g.recs.forEach(function(r){
+  if(!r||GKINDS.indexOf(r.k)<0||!isNum(r.id)||!MT.test(r.m)||!isNum(r.a)||r.a<0)return;
+  if(r.s!=='pending'&&r.s!=='owed'&&r.s!=='paid')return;
+  var q={id:r.id,k:r.k,m:r.m,a:cents(r.a),s:r.s,pd:DT.test(r.pd)?r.pd:'',nn:isNum(r.nn)?r.nn:0,nl:DT.test(r.nl)?r.nl:'',u:DT.test(r.u)?r.u:''};
+  if(isNum(r.eid))q.eid=r.eid;
+  o.recs.push(q);
+ });
+ return o;
+}
+var GV=gclean(jget(GK,null));
+function gsave(){jset(GK,GV)}
 
 /* ---------- currency ---------- */
 var CURS=[['GH₵','Ghana cedi (GH₵)'],['$','US dollar ($)'],['€','Euro (€)'],['£','British pound (£)'],['₦','Nigerian naira (₦)'],['KSh','Kenyan shilling (KSh)'],['R','South African rand (R)'],['CFA','West African CFA franc (CFA)'],['C$','Canadian dollar (C$)'],['A$','Australian dollar (A$)'],['¥','Japanese yen (¥)'],['CN¥','Chinese yuan (CN¥)'],['₹','Indian rupee (₹)'],['AED','UAE dirham (AED)'],['CHF','Swiss franc (CHF)'],['E£','Egyptian pound (E£)'],['TSh','Tanzanian shilling (TSh)'],['USh','Ugandan shilling (USh)']];
@@ -171,7 +195,7 @@ $('cvSym').onclick=function(){var v=CV&&CV.to;$('cvmod').hidden=true;CV=null;if(
 $('cvNo').onclick=function(){$('cvmod').hidden=true;CV=null;applyCur()};
 function convertAll(r,ns){
  var old=CUR;
- jset(PVK,{cur:old,to:ns,rate:+r.toPrecision(6),date:today(),items:items,debts:debts,budgets:budgets,open:OPEN,expect:expect,thr:AT,rec:REC});
+ jset(PVK,{cur:old,to:ns,rate:+r.toPrecision(6),date:today(),items:items,debts:debts,budgets:budgets,open:OPEN,expect:expect,thr:AT,rec:REC,giv:GV});
  var mn=function(v){return Math.max(0.01,r2(v*r))};
  items.forEach(function(x){x.a=mn(x.a)});
  debts.forEach(function(d){
@@ -193,6 +217,7 @@ function convertAll(r,ns){
   var tot=fundTotal(c);
   if(tot<0&&tot>-0.05){var w=items.filter(function(x){return x.c===c&&x.t==='in'}).sort(function(a,b){return b.a-a.a})[0];if(w)w.a=Math.max(0.01,r2(w.a+tot))}
  });
+ GV.recs.forEach(function(q){q.a=r2(q.a*r)});gsave();
  CUR=ns;lsSet(CUK,CUR);
  save();dsave();bsaveB();osave();esave();jset(ATK,AT);
  $('cvmod').hidden=true;CV=null;applyCur();renderAll();
@@ -201,7 +226,7 @@ function convertAll(r,ns){
 $('cvUndo').onclick=function(){
  var p=jget(PVK,null);if(!p)return;
  if(!ask('Undo the last currency conversion ('+p.cur+' to '+p.to+')? Everything you added or changed in this profile since then will be lost.'))return;
- items=p.items;debts=p.debts;budgets=Object.assign(dict(),p.budgets);OPEN=p.open;expect=p.expect;AT=p.thr;CUR=p.cur;REC=p.rec||[];rsave();
+ items=p.items;debts=p.debts;budgets=Object.assign(dict(),p.budgets);OPEN=p.open;expect=p.expect;AT=p.thr;CUR=p.cur;REC=p.rec||[];rsave();if(p.giv){GV=gclean(p.giv);gsave()}
  save();dsave();bsaveB();osave();esave();jset(ATK,AT);lsSet(CUK,CUR);
  try{localStorage.removeItem(PVK)}catch(e){}
  applyCur();renderAll();toast('Conversion undone','Your amounts are back in '+CUR+'.');
@@ -264,17 +289,17 @@ $('cdel').onclick=function(){
 };
 
 /* ---------- notifications ---------- */
-var S=Object.assign({style:'both',xr:true,bud:true,morn:true,mt:'07:00',eve:true,et:'21:00',inc:true,exp:true,bal:true},jget(NSK,{}));
+var S=Object.assign({style:'both',xr:true,bud:true,morn:true,mt:'07:00',eve:true,et:'21:00',inc:true,exp:true,bal:true,giv:true},jget(NSK,{}));
 function sysOK(){return 'Notification' in window&&Notification.permission==='granted'}
-function toast(t,b){
+function toast(t,b,tag){
  if(!$('tour').hidden)return;
- var d=document.createElement('div');d.className='toast';
+ var d=document.createElement('div');d.className='toast';if(tag)d.dataset.tag=tag;
  d.innerHTML='<b>'+esc(t)+'</b><span>'+esc(b)+'</span><button aria-label="Dismiss">×</button>';
  d.querySelector('button').onclick=function(){d.remove()};
  $('toasts').appendChild(d);setTimeout(function(){d.remove()},9000);
 }
 function notify(t,b,tag){
- if(S.style!=='sys'||!sysOK())toast(t,b);
+ if(S.style!=='sys'||!sysOK())toast(t,b,tag);
  if(S.style!=='app'&&sysOK()){
   var o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:tag||'cedi'};
   if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(function(r){if(r)return r.showNotification(t,o);new Notification(t,o)}).catch(function(){try{new Notification(t,o)}catch(e){}});
@@ -300,7 +325,7 @@ function sumMsg(d,label){
 }
 function hasData(){return items.length>0||debts.length>0}
 function runSummaries(){
- if(locked)return;runReminders();
+ if(locked)return;runReminders();runGiving();
  var L=jget(NLK,{}),t=today(),n=hm(),ch=false;
  if(S.morn&&n>=S.mt&&L.m!==t){L.m=t;ch=true;if(hasData()&&(!S.eve||n<S.et))notify('Good morning: yesterday',sumMsg(addDays(t,-1),'Yesterday'),'morn')}
  if(S.eve&&n>=S.et&&L.e!==t){L.e=t;ch=true;if(hasData())notify('Your day in review',sumMsg(t,'Today'),'eve')}
@@ -331,7 +356,7 @@ function showLock(){
  $('lock').hidden=false;$('lkPin').value='';$('lkPin2').value='';$('lkMsg').textContent='';
  if(!LK){$('lkT').textContent='Set a PIN';$('lkS').textContent='Choose a 4 to 6 digit PIN to protect your records. You will enter it each time you open the app.';$('lkPin2').hidden=false;$('lkGo').textContent='Save PIN';$('lkBio').hidden=true;$('lkForgot').hidden=true}
  else{$('lkT').textContent='Enter your PIN';$('lkS').textContent='Your records are locked.';$('lkPin2').hidden=true;$('lkGo').textContent='Unlock';$('lkBio').hidden=!(LK.bio&&bioOK());$('lkForgot').hidden=false}
- var who=$('lkWho');
+ $('lkRestore').hidden=!!LK;var who=$('lkWho');
  if(LK&&PR.list.length>1){var pr=PR.list.filter(function(x){return x.id===PID})[0];who.textContent=(uname?uname+' · ':'')+pr.name+' profile';who.hidden=false}else who.hidden=true;
  $('lkPin').focus();
 }
@@ -436,7 +461,7 @@ function togHide(){hideBal=!hideBal;lsSet(HK,hideBal?'1':'0');applyHide()}
 $('eye').onclick=togHide;$('bal').onclick=togHide;
 
 /* ---------- menu & pages ---------- */
-var PAGES={home:'Home',sum:'Summary',sav:'Savings',inv:'Investment',debts:'Debts',exp:'Expecting',rec:'Recurring',set:'Settings',about:'About'};
+var PAGES={home:'Home',sum:'Summary',sav:'Savings',inv:'Investment',debts:'Debts',exp:'Expecting',rec:'Recurring',tithe:'Tithe',charity:'Charity',set:'Settings',about:'About'};
 function openMenu(){$('drawer').classList.add('open');$('drawer').setAttribute('aria-hidden','false');$('scrim').hidden=false;$('menu').setAttribute('aria-expanded','true')}
 function closeMenu(){$('drawer').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');$('scrim').hidden=true;$('menu').setAttribute('aria-expanded','false')}
 $('menu').onclick=openMenu;$('scrim').onclick=closeMenu;
@@ -1152,8 +1177,9 @@ function rPrompts(){
  expect.filter(function(e){return e.d<=t}).forEach(function(e){h+='<div class="card pc"><b>Did you receive '+CUR+fmt(e.a)+' from '+esc(e.w)+'?</b><small>Expected '+e.d+(e.n?' · '+esc(e.n):'')+'</small><div class="pf"><button class="pd" data-xy="'+e.id+'">Yes, received</button><button class="pd" data-xn="'+e.id+'">Not yet</button></div></div>'});
  debts.filter(function(d){return d.ask&&!d.p&&d.ask.pend===t}).forEach(function(d){h+='<div class="card pc"><b>Have you received '+CUR+fmt(d.a-paidAmt(d))+' from '+esc(d.w)+' yet?</b><small>Owed to you'+(d.n?' · '+esc(d.n):'')+'</small><div class="pf"><button class="pd" data-dy="'+d.id+'">Yes, received</button><button class="pd" data-dn="'+d.id+'">Not yet</button></div></div>'});
  REC.forEach(function(r){var d=recDue(r);if(!d)return;h+='<div class="card pc"><b>Time to add: '+esc(r.c)+' '+CUR+fmt(r.a)+'?</b><small>Recurring · due '+d+(r.n?' · '+esc(r.n):'')+'</small><div class="pf"><button class="pd" data-ry="'+r.id+'">Add entry</button><button class="pd" data-rs="'+r.id+'">Skip this time</button></div></div>'});
+ GV.recs.filter(function(r){return r.s==='pending'&&t<=r.u}).forEach(function(r){h+='<div class="card pc"><b>Have you paid your '+GNAME[r.k].toLowerCase()+' for '+esc(monthName(r.m))+'?</b><small>'+CUR+fmt(r.a)+' · '+GNAME[r.k]+' for the month that just ended</small><div class="pf"><button class="pd" data-gp="'+r.id+'">Paid</button><button class="pd" data-gn="'+r.id+'">Not paid</button></div></div>'});
  if(bkDue()){var bk=jget(LBK,null);h+='<div class="card pc"><b>Time to back up your records</b><small>'+(bk&&bk.d?'Last backup: '+bk.d+'.':'You have not made a backup yet.')+' Phone storage can be cleared or lost.</small><div class="pf"><button class="pd" id="bkNow">Back up now</button><button class="pd" id="bkLater">Remind me in 3 days</button></div></div>'}
- $('prompts').innerHTML=h;
+ $('prompts').innerHTML=h;bindG();
  document.querySelectorAll('[data-ry]').forEach(function(b){b.onclick=function(){var r=findRec(b.dataset.ry);if(r)recAdd(r)}});
  document.querySelectorAll('[data-rs]').forEach(function(b){b.onclick=function(){var r=findRec(b.dataset.rs),d=r&&recDue(r);if(d){r.l=d;rsave();renderAll()}}});
  if($('bkNow'))$('bkNow').onclick=function(){($('bkpAll').hidden?$('bkp'):$('bkpAll')).click();renderAll()};
@@ -1212,6 +1238,149 @@ $('trgo').onclick=function(){
  $('tra').value='';$('trn').value='';renderAll();toast('Money sent',CUR+fmt(a)+' sent to '+tp.name+'.');
 };
 
+/* ---------- giving: tithe and charity ---------- */
+var GNAME={tithe:'Tithe',charity:'Charity'};
+var NOTINC=dict();['Loan','Debt repayment','Savings','Investment','Transfer in'].forEach(function(k){NOTINC[k]=1});
+function gIncome(x){return x.t==='in'&&!x.ob&&!NOTINC[x.c]}
+function gCost(x,cfg){return cfg.basis==='net'&&x.t==='out'&&cfg.costs.indexOf(x.c)>=0}
+function gCostCats(){var skip=['Savings','Investment','Debt','Tithe','Charity'];return allCats('out').filter(function(c){return skip.indexOf(c)<0})}
+function gDefCosts(){return allCats('out').indexOf('Fuel')>=0?['Fuel']:[]}
+function ensureCat(t,c){if(allCats(t).some(function(x){return x.toLowerCase()===c.toLowerCase()}))return;XC[t].push(c);jset(CK,XC);fillCats();fillBCats()}
+function prevMonth(m){var p=m.split('-'),d=new Date(+p[0],+p[1]-2,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+function gMonths(from,to){var o=[],y=+from.slice(0,4),m=+from.slice(5,7),y1=+to.slice(0,4),m1=+to.slice(5,7);while(y<y1||(y===y1&&m<=m1)){o.push(y+'-'+pad(m));m++;if(m>12){m=1;y++}}return o}
+/* what a month adds up to: income counted, running costs taken out, and the amount */
+function gCalc(k,m){
+ var cfg=GV[k],inc=0,cost=0;
+ if(!cfg)return {inc:0,cost:0,base:0,a:0};
+ items.forEach(function(x){if(x.d.slice(0,7)!==m)return;if(gIncome(x))inc+=x.a;else if(gCost(x,cfg))cost+=x.a});
+ var base=cfg.basis==='net'?Math.max(0,inc-cost):inc;
+ return {inc:cents(inc),cost:cents(cost),base:cents(base),a:cents(base*cfg.pct/100)};
+}
+/* day by day: the running amount at the end of each day that had income or running costs */
+function gDays(k,m){
+ var cfg=GV[k],g=dict(),ci=0,cc=0;
+ items.forEach(function(x){if(x.d.slice(0,7)!==m)return;var i=gIncome(x),c=!i&&gCost(x,cfg);if(!i&&!c)return;var q=g[x.d]||(g[x.d]={i:0,c:0});if(i)q.i+=x.a;else q.c+=x.a});
+ return Object.keys(g).sort().map(function(d){ci+=g[d].i;cc+=g[d].c;var base=cfg.basis==='net'?Math.max(0,ci-cc):ci;return {d:d,i:cents(g[d].i),c:cents(g[d].c),run:cents(base*cfg.pct/100)}});
+}
+function gFind(k,m){return GV.recs.filter(function(r){return r.k===k&&r.m===m})[0]}
+function gRec(id){return GV.recs.filter(function(r){return String(r.id)===String(id)})[0]}
+/* when a month has ended, its amount becomes a "waiting for your answer" record. Returns true if anything changed. */
+function gSync(){
+ var t=today(),pm=prevMonth(t.slice(0,7)),ch=false;
+ GKINDS.forEach(function(k){
+  var cfg=GV[k];if(!cfg||cfg.start>pm)return;
+  gMonths(cfg.start,pm).forEach(function(m){
+   var r=gFind(k,m);
+   if(r&&r.s!=='pending')return;
+   var c=gCalc(k,m);
+   if(r){
+    if(c.a<0.005){GV.recs=GV.recs.filter(function(x){return x!==r});ch=true}
+    else if(Math.abs(r.a-c.a)>0.004){r.a=c.a;ch=true}
+    return;
+   }
+   if(c.a<0.005)return;
+   var p=m.split('-'),u=addDays(dstr(new Date(+p[0],+p[1],1).getTime()),6);
+   if(t>u)u=addDays(t,6);
+   GV.recs.push({id:Date.now()+Math.random(),k:k,m:m,a:c.a,s:'pending',pd:'',nn:0,nl:'',u:u});ch=true;
+  });
+ });
+ return ch;
+}
+function clearNote(tag){
+ document.querySelectorAll('#toasts .toast').forEach(function(d){if(d.dataset.tag===tag)d.remove()});
+ if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(function(r){if(r&&r.getNotifications)return r.getNotifications({tag:tag}).then(function(l){l.forEach(function(n){n.close()})})}).catch(function(){});
+}
+/* a reminder once a day while an answer is still waiting (the first week of the new month) */
+function runGiving(){
+ if(locked)return;
+ var t=today(),ch=gSync();
+ GV.recs.forEach(function(r){
+  if(r.s!=='pending'||t>r.u||r.nl===t)return;
+  r.nl=t;r.nn++;ch=true;
+  if(S.giv)notify(GNAME[r.k]+' for '+monthName(r.m),'You need to pay '+CUR+fmt(r.a)+' for '+monthName(r.m)+'. Open the app and tap Paid or Not paid.','giv-'+r.id);
+ });
+ if(ch){gsave();rPrompts()}
+}
+function gPay(r){
+ var cfg=GV[r.k],nm=GNAME[r.k],rec=false;
+ r.s='paid';r.pd=today();
+ if(cfg&&cfg.rec&&r.a>=0.01){
+  ensureCat('out',nm);
+  var e=addEntry('out',r.a,nm,nm+' for '+monthName(r.m),today());r.eid=e.id;rec=true;
+  checkBudget(nm,today().slice(0,7),false);
+ }
+ gsave();clearNote('giv-'+r.id);renderAll();
+ toast(nm+' marked as paid',rec?CUR+fmt(r.a)+' was also recorded as money out under '+nm+'. You can turn this off in the '+nm.toLowerCase()+' settings.':'It was moved to '+nm+' paid.');
+}
+function gNot(r){
+ r.s='owed';gsave();clearNote('giv-'+r.id);renderAll();
+ toast(GNAME[r.k]+' moved to owed',CUR+fmt(r.a)+' for '+monthName(r.m)+' is now under '+GNAME[r.k]+' owed.');
+}
+function gUndo(r){
+ var x=r.eid?entryById(r.eid):null;
+ if(!confirm('Move '+monthName(r.m)+' back to '+GNAME[r.k].toLowerCase()+' owed?'+(x?' The money out entry recorded when you tapped Paid will be removed.':'')))return;
+ if(x){items=items.filter(function(y){return y!==x});save();if(x.t==='out')checkBudget(x.c,x.d.slice(0,7),true)}
+ r.s='owed';r.pd='';delete r.eid;gsave();renderAll();
+}
+function gRemove(k){
+ if(!ask('Remove the '+GNAME[k].toLowerCase()+' section? Its settings, owed and paid history will be deleted. Money out entries already recorded stay.'))return;
+ GV[k]=null;GV.recs=GV.recs.filter(function(r){return r.k!==k});gsave();
+ if(curPage===k)showPage('set');else renderAll();
+}
+function gBasisText(cfg){return cfg.pct+'% of '+(cfg.basis==='net'?'what is left of your income after running costs ('+(cfg.costs.length?cfg.costs.map(esc).join(', '):'none chosen')+') are taken out':'your total income for the month')}
+function gBasisShort(cfg){return cfg.pct+'% of '+(cfg.basis==='net'?'income after running costs':'total income')}
+function bindG(){
+ document.querySelectorAll('[data-gp]').forEach(function(b){b.onclick=function(){var r=gRec(b.dataset.gp);if(r&&r.s!=='paid')gPay(r)}});
+ document.querySelectorAll('[data-gn]').forEach(function(b){b.onclick=function(){var r=gRec(b.dataset.gn);if(r&&r.s==='pending')gNot(r)}});
+ document.querySelectorAll('[data-gu]').forEach(function(b){b.onclick=function(){var r=gRec(b.dataset.gu);if(r&&r.s==='paid')gUndo(r)}});
+ document.querySelectorAll('[data-gchg]').forEach(function(b){b.onclick=function(){startWizard(b.dataset.gchg)}});
+ document.querySelectorAll('[data-grm]').forEach(function(b){b.onclick=function(){gRemove(b.dataset.grm)}});
+ document.querySelectorAll('[data-grec]').forEach(function(b){b.onchange=function(){var c=GV[b.dataset.grec];if(c){c.rec=b.checked;gsave()}}});
+}
+function gPage(k){
+ var cfg=GV[k],nm=GNAME[k],lc=nm.toLowerCase(),t=today(),cm=t.slice(0,7),c=gCalc(k,cm),days=gDays(k,cm),net=cfg.basis==='net',h='';
+ var rs=GV.recs.filter(function(r){return r.k===k}),
+  pend=rs.filter(function(r){return r.s==='pending'}).sort(function(a,b){return a.m<b.m?-1:1}),
+  owed=rs.filter(function(r){return r.s==='owed'}).sort(function(a,b){return a.m<b.m?-1:1}),
+  paid=rs.filter(function(r){return r.s==='paid'}).sort(function(a,b){return a.pd<b.pd?1:a.pd>b.pd?-1:(a.m<b.m?1:-1)}),
+  tot=function(l){return cents(l.reduce(function(s,r){return s+r.a},0))},
+  st=net?' style="grid-template-columns:1.3fr 1fr 1fr 1fr"':'';
+ h+='<div class="card"><h2>'+nm+' for '+esc(monthName(cm))+'</h2><div class="bal" style="cursor:default">'+CUR+fmt(c.a)+'</div>'
+  +'<p class="empty" style="margin:6px 0 12px">Adds up every day and is due at the end of the month ('+esc(dlab(monthEnd(cm)))+').</p>'
+  +'<div class="sub" style="margin:0 0 10px"><div><small>Income counted</small><b class="in">'+CUR+fmt(c.inc)+'</b></div>'+(net?'<div><small>Running costs</small><b class="out">'+CUR+fmt(c.cost)+'</b></div>':'')+'</div>'
+  +'<p class="empty">'+cfg.pct+'% of '+CUR+fmt(c.base)+(net?' (your income after running costs)':' (your total income)')+'.</p>';
+ if(days.length){
+  h+='<div class="gh">Day by day</div><div class="rw rh"'+st+'><span></span><span>Income</span>'+(net?'<span>Costs</span>':'')+'<span>'+nm+' so far</span></div>'
+   +days.map(function(d){return '<div class="rw"'+st+'><span>'+esc(dlab(d.d))+'</span><span class="in">'+fmt(d.i)+'</span>'+(net?'<span class="out">'+fmt(d.c)+'</span>':'')+'<span><b>'+fmt(d.run)+'</b></span></div>'}).join('');
+ }else h+='<p class="empty" style="margin-top:8px">No income recorded yet this month, so nothing has added up.</p>';
+ h+='</div>';
+ pend.filter(function(r){return t>r.u}).forEach(function(r){h+='<div class="card pc"><b>Have you paid your '+lc+' for '+esc(monthName(r.m))+'?</b><small>'+CUR+fmt(r.a)+'</small><div class="pf"><button class="pd" data-gp="'+r.id+'">Paid</button><button class="pd" data-gn="'+r.id+'">Not paid</button></div></div>'});
+ h+='<div class="card"><h2>'+nm+' owed</h2>'+(owed.length?owed.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>Not paid yet</small></span><span class="out"><b>'+fmt(r.a)+'</b><button class="pd" data-gp="'+r.id+'">Paid</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total owed: <b class="out">'+CUR+fmt(tot(owed))+'</b></p>':'<p class="empty">Nothing owed.</p>')+'</div>';
+ h+='<div class="card"><h2>'+nm+' paid</h2>'+(paid.length?paid.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>Paid '+esc(r.pd)+'</small></span><span class="in"><b>'+fmt(r.a)+'</b><button class="pd" data-gu="'+r.id+'">Undo</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total paid: <b class="in">'+CUR+fmt(tot(paid))+'</b></p>':'<p class="empty">Nothing marked as paid yet.</p>')+'</div>';
+ h+='<div class="card"><h2>'+nm+' settings</h2><p class="empty" style="margin-bottom:8px">Calculated as '+gBasisText(cfg)+'.</p>'
+  +'<p class="empty" style="margin-bottom:8px">Counted as income: all money received except loans, debt repayments, savings and investment withdrawals, transfers between profiles and your opening balance.</p>'
+  +'<label class="opt"><input type="checkbox" data-grec="'+k+'"'+(cfg.rec?' checked':'')+'>Record it as money out when I tap Paid</label>'
+  +'<div class="pf"><button class="pd" data-gchg="'+k+'">Change how it is calculated</button><button class="pd" data-grm="'+k+'">Remove this section</button></div></div>';
+ $('pg-'+k).innerHTML=h;bindG();
+}
+function rgs(){
+ var h='';
+ GKINDS.forEach(function(k){
+  var cfg=GV[k];
+  h+='<div class="row"><span class="nm"><b>'+GNAME[k]+'</b><small>'+(cfg?esc(gBasisShort(cfg)):'Not set up')+'</small></span><span><button class="pd" data-gsetup="'+k+'">'+(cfg?'Change':'Set up')+'</button></span></div>';
+ });
+ $('givSet').innerHTML=h;
+ document.querySelectorAll('[data-gsetup]').forEach(function(b){b.onclick=function(){startWizard(b.dataset.gsetup)}});
+}
+function rg(){
+ if(gSync())gsave();
+ GKINDS.forEach(function(k){
+  $(k==='tithe'?'navTithe':'navCharity').hidden=!GV[k];
+  if(GV[k])gPage(k);else $('pg-'+k).innerHTML='';
+ });
+ rgs();
+}
+
 /* ---------- first-time setup guide ---------- */
 var WZ=null,WSTEPS=[
  {t:'Your current balance',s:'How much money do you have right now (cash, mobile money, bank)? Skip it if you would rather start from zero.',f:'num',k:'bal'},
@@ -1219,9 +1388,34 @@ var WZ=null,WSTEPS=[
  {t:'Investments',s:'How much do you already have invested?',f:'num',k:'inv'},
  {t:'Money you owe',s:'Add each person or company you owe, with the amount.',f:'list',k:'owe'},
  {t:'Money owed to you',s:'Add anyone who owes you money, with the amount.',f:'list',k:'owed'},
- {t:'Money you are expecting',s:'Add money you expect to receive. A date is optional; without one it goes to "Owed to me".',f:'exp',k:'exp'}
+ {t:'Money you are expecting',s:'Add money you expect to receive. A date is optional; without one it goes to "Owed to me".',f:'exp',k:'exp'},
+ {t:'Do you pay tithe?',s:'If you do, Cedi Tracker can work out your tithe for you and remind you at the end of each month.',f:'yn',k:'tyn',g:'tithe'},
+ {t:'How is your tithe calculated?',s:'Choose how Cedi Tracker should work it out each month.',f:'basis',k:'tbasis',g:'tithe'},
+ {t:'What are your running costs?',s:'Tick the spending that is taken out of your income before your tithe is worked out, for example fuel and car maintenance.',f:'costs',k:'tcost',g:'tithe'},
+ {t:'Give to charity?',s:'Do you want to set aside a percentage of your income for charity? This is separate from tithe.',f:'yn',k:'cyn',g:'charity'},
+ {t:'Charity percentage',s:'What percentage would you like to give, and what should it be worked out from?',f:'basis',k:'cbasis',g:'charity',pct:1},
+ {t:'What are your running costs?',s:'Tick the spending that is taken out of your income before your charity amount is worked out.',f:'costs',k:'ccost',g:'charity'}
 ];
-function startWizard(){WZ={i:0,bal:'',sav:'',inv:'',owe:[],owed:[],exp:[]};$('wz').hidden=false;wzShow()}
+/* which steps are shown. In "only" mode (from Settings) just that section's steps are shown, without the Yes/No question. */
+function wzOn(s){
+ var o=WZ.only,p=s.g==='tithe'?'t':'c';
+ if(!s.g)return !o;
+ if(o&&o!==s.g)return false;
+ if(s.f==='yn')return !o;
+ if(!o&&WZ[p+'yn']!=='y')return false;
+ if(s.f==='costs')return WZ[p+'basis']==='net';
+ return true;
+}
+function wzVis(){var v=[];WSTEPS.forEach(function(s,i){if(wzOn(s))v.push(i)});return v}
+function wzNextIdx(){var v=wzVis(),i=v.indexOf(WZ.i);return i>=0&&i<v.length-1?v[i+1]:-1}
+function wzPrevIdx(){var v=wzVis(),i=v.indexOf(WZ.i);return i>0?v[i-1]:-1}
+function startWizard(only){
+ var ct=GV.tithe,cc=GV.charity;
+ WZ={i:0,only:only||'',bal:'',sav:'',inv:'',owe:[],owed:[],exp:[],
+  tyn:'',tbasis:ct?ct.basis:'gross',tcost:ct&&ct.costs.length?ct.costs.slice():gDefCosts(),
+  cyn:'',cbasis:cc?cc.basis:'gross',cpct:cc?String(cc.pct):'',ccost:cc&&cc.costs.length?cc.costs.slice():(ct&&ct.costs.length?ct.costs.slice():gDefCosts())};
+ WZ.i=wzVis()[0];$('wz').hidden=false;wzShow();
+}
 function maybeWizard(){
  if(locked||!uname||ls(SK,'')||!$('wz').hidden||!$('tour').hidden||!$('tkmod').hidden)return;
  if(items.length||debts.length){lsSet(SK,'1');return}
@@ -1232,15 +1426,41 @@ function wzList(){
  $('wzL').innerHTML=WZ[s.k].map(function(r,i){return '<div class="row"><span>'+esc(r.w)+(r.d?'<small>Expected '+r.d+'</small>':'')+'</span><span><b>'+fmt(r.a)+'</b><button aria-label="Remove" data-wr="'+i+'">×</button></span></div>'}).join('');
  document.querySelectorAll('[data-wr]').forEach(function(b){b.onclick=function(){WZ[s.k].splice(+b.dataset.wr,1);wzList()}});
 }
+function wzCostHtml(k){
+ var sel=WZ[k]||[],l=gCostCats();
+ sel.forEach(function(c){if(l.indexOf(c)<0)l.push(c)});
+ return '<div id="wzCL">'+l.map(function(c){return '<label class="opt"><input type="checkbox" data-wcn="'+esc(c)+'"'+(sel.indexOf(c)>=0?' checked':'')+'>'+esc(c)+'</label>'}).join('')+'</div>'
+  +'<input id="wzNC" type="text" maxlength="40" placeholder="Add a new cost category (e.g. Car maintenance)"><button class="pd" id="wzNCAdd">Add category</button>';
+}
+function wzAddCat(k){
+ var v=$('wzNC').value.trim().slice(0,40);if(!v){$('wzNC').focus();return}
+ if(reserved(v)){$('wzMsg').textContent='That name is reserved. Please choose another.';return}
+ wzTake(false);
+ var f=allCats('out').filter(function(c){return c.toLowerCase()===v.toLowerCase()})[0];
+ if(!f){XC.out.push(v);jset(CK,XC);fillCats();fillBCats();f=v}
+ if(gCostCats().indexOf(f)<0){$('wzMsg').textContent='That category cannot be a running cost.';return}
+ var s=WZ[k]||[];if(s.indexOf(f)<0)s.push(f);WZ[k]=s;
+ wzShow();
+}
 function wzShow(){
- var s=WSTEPS[WZ.i],h='';
- $('wzStep').textContent='Step '+(WZ.i+1)+' of '+WSTEPS.length;$('wzT').textContent=s.t;$('wzS').textContent=s.s;$('wzMsg').textContent='';
+ var s=WSTEPS[WZ.i],h='',vis=wzVis(),p=s.g==='tithe'?'t':'c';
+ $('wzStep').textContent='Step '+(vis.indexOf(WZ.i)+1)+' of '+vis.length;$('wzT').textContent=s.t;$('wzS').textContent=s.s;$('wzMsg').textContent='';
  if(s.f==='num')h='<input id="wzA" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount ('+esc(CUR)+')" value="'+esc(WZ[s.k]||'')+'">';
+ else if(s.f==='yn')h='<label class="opt"><input type="radio" name="wzYn" value="y"'+(WZ[s.k]==='y'?' checked':'')+'>Yes</label><label class="opt"><input type="radio" name="wzYn" value="n"'+(WZ[s.k]==='n'?' checked':'')+'>No</label>';
+ else if(s.f==='basis'){
+  var b=WZ[p+'basis']==='net'?'net':'gross',tt=s.g==='tithe';
+  h=(s.pct?'<input id="wzP" type="number" inputmode="decimal" min="0.1" max="100" step="0.1" placeholder="Percentage (for example 5)" value="'+esc(WZ.cpct||'')+'">':'')
+   +'<label class="opt"><input type="radio" name="wzB" value="gross"'+(b==='gross'?' checked':'')+'>'+(tt?'10% of my total income for the month. This is the usual way.':'Of my total income for the month')+'</label>'
+   +'<label class="opt"><input type="radio" name="wzB" value="net"'+(b==='net'?' checked':'')+'>'+(tt?'10% of what is left of my income after running costs (like fuel and car maintenance) are taken out':'Of what is left of my income after running costs are taken out')+'</label>';
+ }
+ else if(s.f==='costs')h=wzCostHtml(s.k);
  else h='<input id="wzW" type="text" maxlength="60" placeholder="'+(s.f==='exp'?'Who is it from?':'Name')+'"><input id="wzA" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount ('+esc(CUR)+')">'+(s.f==='exp'?'<input id="wzD" type="date" min="'+today()+'" aria-label="Expected date (optional)">':'')+'<button class="pd" id="wzAdd">Add to list</button><div id="wzL" style="margin-top:8px"></div>';
  $('wzBody').innerHTML=h;
  if($('wzAdd'))$('wzAdd').onclick=function(){$('wzMsg').textContent=wzAdd()};
+ if($('wzNCAdd'))$('wzNCAdd').onclick=function(){wzAddCat(s.k)};
  wzList();
- $('wzBack').hidden=WZ.i===0;$('wzNext').textContent=WZ.i===WSTEPS.length-1?'Finish':'Next';
+ $('wzBack').hidden=vis.indexOf(WZ.i)===0;$('wzNext').textContent=wzNextIdx()<0?'Finish':'Next';
+ $('wzSkip').hidden=!!WZ.only;$('wzAll').textContent=WZ.only?'Cancel':'Skip the whole setup';
 }
 function wzAdd(){
  var s=WSTEPS[WZ.i],w=$('wzW').value.trim(),a=cents(parseFloat($('wzA').value)),d=$('wzD')?$('wzD').value:'';
@@ -1250,12 +1470,37 @@ function wzAdd(){
  if(d&&d<today())return 'The date cannot be in the past.';
  WZ[s.k].push({w:w.slice(0,60),a:a,d:d});$('wzW').value='';$('wzA').value='';if($('wzD'))$('wzD').value='';wzList();return '';
 }
-function wzTake(){
+function wzTake(strict){
  var s=WSTEPS[WZ.i];
  if(s.f==='num'){var v=$('wzA').value;if(v!==''&&!(parseFloat(v)>=0))return 'Enter a valid amount.';WZ[s.k]=v;return ''}
+ if(s.f==='yn'){var r=document.querySelector('input[name=wzYn]:checked');if(r){WZ[s.k]=r.value;return ''}return strict?'Choose Yes or No, or tap Skip this step.':''}
+ if(s.f==='basis'){
+  var b=document.querySelector('input[name=wzB]:checked');if(b)WZ[s.k]=b.value;
+  if(s.pct){var pv=parseFloat($('wzP').value);if(!(pv>0&&pv<=100))return strict?'Enter a percentage between 0.1 and 100.':'';WZ.cpct=String(Math.round(pv*100)/100)}
+  return '';
+ }
+ if(s.f==='costs'){var l=[];document.querySelectorAll('#wzCL input:checked').forEach(function(i){l.push(i.dataset.wcn)});WZ[s.k]=l;return strict&&!l.length?'Tick at least one cost, or go back and choose total income.':''}
  return wzAdd();
 }
+/* save the tithe / charity answers */
+function wzGive(){
+ var o=WZ.only,made=[];
+ function one(k,p,pct){
+  var net=WZ[p+'basis']==='net'&&WZ[p+'cost'].length>0,old=GV[k];
+  GV[k]={pct:pct,basis:net?'net':'gross',costs:net?WZ[p+'cost'].slice():[],start:old?old.start:today().slice(0,7),rec:old?old.rec:true};
+  made.push(GNAME[k]);
+ }
+ if(o==='tithe'||(!o&&WZ.tyn==='y'))one('tithe','t',10);
+ if(o==='charity'||(!o&&WZ.cyn==='y')){var pc=parseFloat(WZ.cpct);if(pc>0&&pc<=100)one('charity','c',pc)}
+ gsave();
+ return made;
+}
 function wzFinish(){
+ if(WZ.only){
+  var m1=wzGive();$('wz').hidden=true;WZ=null;renderAll();
+  if(m1.length)toast(m1[0]+' saved','Find it in the menu. It adds up from the start of this month.');
+  return;
+ }
  var t=today(),bal=cents(parseFloat(WZ.bal)),sv=cents(parseFloat(WZ.sav)),iv=cents(parseFloat(WZ.inv));
  if(bal>=0.01)addEntry('in',bal,'Opening balance','Balance when I started',t,{ob:1});
  if(sv>=0.01)OPEN.Savings=sv;
@@ -1265,13 +1510,18 @@ function wzFinish(){
  WZ.owed.forEach(function(r){debts.push({id:Date.now()+Math.random(),k:'owed',w:r.w,a:r.a,n:'Opening balance',d:'',p:false})});
  dsave();
  WZ.exp.forEach(function(r){addExpect(r.w,r.a,'',r.d)});
+ var made=wzGive();
  lsSet(SK,'1');$('wz').hidden=true;WZ=null;renderAll();
- toast('All set','Your starting details are saved. You can change anything later.');
+ toast('All set','Your starting details are saved.'+(made.length?' '+made.join(' and ')+' '+(made.length>1?'are':'is')+' now in the menu.':'')+' You can change anything later.');
 }
-$('wzNext').onclick=function(){var e=wzTake();if(e){$('wzMsg').textContent=e;return}if(WZ.i>=WSTEPS.length-1)wzFinish();else{WZ.i++;wzShow()}};
-$('wzSkip').onclick=function(){if(WZ.i>=WSTEPS.length-1)wzFinish();else{WZ.i++;wzShow()}};
-$('wzBack').onclick=function(){wzTake();if(WZ.i>0){WZ.i--;wzShow()}};
-$('wzAll').onclick=function(){if(!confirm('Skip the setup? You can run it again later from Settings.'))return;lsSet(SK,'1');$('wz').hidden=true;WZ=null};
+$('wzNext').onclick=function(){var e=wzTake(true);if(e){$('wzMsg').textContent=e;return}var n=wzNextIdx();if(n<0)wzFinish();else{WZ.i=n;wzShow()}};
+$('wzSkip').onclick=function(){var n=wzNextIdx();if(n<0)wzFinish();else{WZ.i=n;wzShow()}};
+$('wzBack').onclick=function(){wzTake(false);var n=wzPrevIdx();if(n>=0){WZ.i=n;wzShow()}};
+$('wzAll').onclick=function(){
+ if(WZ.only){$('wz').hidden=true;WZ=null;return}
+ if(!confirm('Skip the setup? You can run it again later from Settings.'))return;
+ lsSet(SK,'1');$('wz').hidden=true;WZ=null;
+};
 $('rsetup').onclick=function(){startWizard()};
 
 /* ---------- name / greeting ---------- */
@@ -1289,7 +1539,7 @@ function bindS(id,key,chk){
  var el=$(id);if(chk)el.checked=!!S[key];else el.value=S[key];
  el.onchange=function(){if(!chk&&!el.value)return;S[key]=chk?el.checked:el.value;jset(NSK,S)};
 }
-bindS('nstyle','style');bindS('nbud','bud',1);bindS('nxr','xr',1);bindS('nmorn','morn',1);bindS('nmt','mt');bindS('neve','eve',1);bindS('net','et');bindS('ninc','inc',1);bindS('nexp','exp',1);bindS('nbal','bal',1);
+bindS('nstyle','style');bindS('nbud','bud',1);bindS('nxr','xr',1);bindS('ngiv','giv',1);bindS('nmorn','morn',1);bindS('nmt','mt');bindS('neve','eve',1);bindS('net','et');bindS('ninc','inc',1);bindS('nexp','exp',1);bindS('nbal','bal',1);
 function updStat(){
  var t='Phone notifications are not supported here. Pop-ups inside the app still work.';
  if('Notification' in window){var p=Notification.permission;t=p==='granted'?'Phone notifications are allowed.':p==='denied'?'Phone notifications are blocked. Allow them for this app in your phone settings.':'Phone notifications are not allowed yet.'}
@@ -1306,19 +1556,26 @@ $('bkp').onclick=function(){
  var p,data;
  try{
   p=PR.list.filter(function(x){return x.id===PID})[0];
-  data={app:'Cedi Tracker',exported:today(),name:uname,profile:p.name,currency:CUR,items:items,cats:XC,budgets:budgets,debts:debts,open:OPEN,expect:expect,thr:AT,rec:REC};
+  data={app:'Cedi Tracker',exported:today(),name:uname,profile:p.name,currency:CUR,items:items,cats:XC,budgets:budgets,debts:debts,open:OPEN,expect:expect,thr:AT,rec:REC,giving:GV};
  }catch(e){$('bmsg').textContent='Could not create backup file.';return}
  saveBackup(JSON.stringify(data,null,2),'cedi-tracker-backup-'+p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+today(),function(prot){
   $('bmsg').textContent=prot?'Password-protected backup saved. Keep the password safe, it cannot be recovered.':'Backup file saved.';markBk();updBk();rPrompts();
  });
 };
 $('rst').onclick=function(){$('rfile').value='';$('rfile').click()};
+/* restore messages also show on the PIN screen, where Settings is not reachable yet */
+function bm(t){$('bmsg').textContent=t;if(locked)$('lkMsg').textContent=t}
+function lockRestored(){
+ $('lkS').textContent='Your backup was restored. Now choose a 4 to 6 digit PIN to protect it. Your PIN is not kept in backups, so this is a new PIN.';
+ $('lkRestore').hidden=true;$('lkMsg').textContent='';$('lkPin').focus();
+}
+$('lkRestore').onclick=function(){$('lkMsg').textContent='';$('rfile').value='';$('rfile').click()};
 var DRE={test:function(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;var p=s.split('-'),d=new Date(+p[0],+p[1]-1,+p[2]);return d.getFullYear()===+p[0]&&d.getMonth()===+p[1]-1&&d.getDate()===+p[2]}};
 function isNum(v){return typeof v==='number'&&isFinite(v)}
 function str(v){return typeof v==='string'?v.slice(0,200):''}
 function cleanBackup(d){
  if(!d||d.app!=='Cedi Tracker'||!Array.isArray(d.items))throw new Error('format');
- var out={items:[],debts:[],budgets:dict(),cats:{out:[],in:[]},name:'',cur:'',open:{},expect:[],rec:[],thr:null};
+ var out={items:[],debts:[],budgets:dict(),cats:{out:[],in:[]},name:'',cur:'',open:{},expect:[],rec:[],thr:null,giving:null};
  d.items.forEach(function(x){
   if(!x||!isNum(x.a)||x.a<=0||!isNum(x.id)||!DRE.test(x.d)||(x.t!=='in'&&x.t!=='out'))throw new Error('entry');
   var e={id:x.id,t:x.t,a:x.a,c:str(x.c)||'Other',n:str(x.n),d:x.d};
@@ -1342,6 +1599,7 @@ function cleanBackup(d){
  (Array.isArray(d.expect)?d.expect:[]).forEach(function(q){if(q&&isNum(q.id)&&isNum(q.a)&&q.a>0&&DRE.test(q.d))out.expect.push({id:q.id,w:str(q.w),a:q.a,n:str(q.n),d:q.d,r:{},cn:str(q.cn)})});
  if(Array.isArray(d.thr)&&d.thr.length===3&&isNum(d.thr[0])&&d.thr[0]>0&&d.thr[1]>d.thr[0]&&d.thr[2]>d.thr[1])out.thr=d.thr;
  (Array.isArray(d.rec)?d.rec:[]).forEach(function(q){if(q&&isNum(q.id)&&isNum(q.a)&&q.a>0&&(q.t==='in'||q.t==='out')&&(q.f==='w'||q.f==='m')&&isNum(q.dy)&&DRE.test(q.s))out.rec.push({id:q.id,t:q.t,a:q.a,c:str(q.c)||'Other',n:str(q.n),f:q.f,dy:q.dy,s:q.s,l:DRE.test(q.l)?q.l:''})});
+ out.giving=gclean(d.giving);
  out.name=typeof d.name==='string'?d.name.trim().slice(0,60):'';
  out.cur=typeof d.currency==='string'?d.currency.trim().slice(0,5):'';
  return out;
@@ -1360,14 +1618,14 @@ function applyBackup(text){
  var c,when='unknown date',ra=null;try{ra=JSON.parse(text)}catch(e){}
  if(ra&&ra.app==='Cedi Tracker'&&Array.isArray(ra.profiles)){restoreAll(ra);return}
  try{var raw=JSON.parse(text);c=cleanBackup(raw);if(raw.exported&&DRE.test(raw.exported))when=raw.exported}
- catch(e){$('bmsg').textContent='Could not use this file. Choose a valid Cedi Tracker backup. Your current data was not changed.';return}
- if(!ask('This will replace the current data of this profile with the backup from '+when+'.'))return;
- items=c.items;debts=c.debts;budgets=Object.assign(dict(),c.budgets);XC=c.cats;flags={};jset(FK,flags);OPEN=c.open;osave();expect=c.expect;esave();REC=c.rec;rsave();AT=c.thr||[250,500,750];jset(ATK,AT);
+ catch(e){bm('Could not use this file. Choose a valid Cedi Tracker backup. Your current data was not changed.');return}
+ if(hasData()&&!ask('This will replace the current data of this profile with the backup from '+when+'.'))return;
+ items=c.items;debts=c.debts;budgets=Object.assign(dict(),c.budgets);XC=c.cats;flags={};jset(FK,flags);OPEN=c.open;osave();expect=c.expect;esave();REC=c.rec;rsave();AT=c.thr||[250,500,750];jset(ATK,AT);GV=c.giving;gsave();
  if(c.cur){CUR=c.cur;lsSet(CUK,CUR)}
  migrate(false);dsave();
  if(c.name&&!mainName&&!AP.owner){mainName=c.name;lsSet(NK,mainName);uname=mainName;showGreet()}
  applyCur();fillCats();renderAll();
- markBk();renderAll();$('bmsg').textContent='Backup restored successfully.';
+ markBk();renderAll();bm('Backup restored successfully.');if(locked&&!LK)lockRestored();
 }
 
 /* ---------- password-protected backups ---------- */
@@ -1428,7 +1686,7 @@ function saveBackup(text,base,after){
  });
 }
 function askRestorePw(o){
- if(!cryptoOK()){$('bmsg').textContent='This backup is password-protected, and this browser cannot open protected backups.';return}
+ if(!cryptoOK()){bm('This backup is password-protected, and this browser cannot open protected backups.');return}
  RSO=o;$('rsPw').value='';$('rsErr').textContent='';$('rsGo').disabled=false;pwHideAll();$('rsmod').hidden=false;$('rsPw').focus();
 }
 function rsClose(){$('rsmod').hidden=true;$('rsPw').value='';pwHideAll();RSO=null}
@@ -1439,7 +1697,7 @@ $('rsGo').onclick=function(){
  $('rsErr').textContent='Checking...';$('rsGo').disabled=true;
  decBackup(o,pw).then(function(text){$('rsGo').disabled=false;rsClose();applyBackup(text)},function(){$('rsGo').disabled=false;$('rsErr').textContent='Wrong password, or the file is damaged. Your data was not changed.'});
 };
-$('rsCancel').onclick=function(){rsClose();$('bmsg').textContent='Restore cancelled. Your data was not changed.'};
+$('rsCancel').onclick=function(){rsClose();bm('Restore cancelled. Your data was not changed.')};
 $('rsPw').onkeydown=function(e){if(e.key==='Enter')$('rsGo').click()};
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(!$('bkmod').hidden)$('bkCancel').click();else if(!$('rsmod').hidden)$('rsCancel').click()});
 
@@ -1453,22 +1711,28 @@ var TSTEPS=[
  {t:'Budgets',b:'Set a monthly limit for a spending category. The bar fills as you spend, and you get an alert at 25%, 50%, 75% and 100%.',pg:'home',sel:'#bcat',up:1},
  {t:'Day, week and month',b:'See every day of this week (tap a day to open it in Summary), each week of this month, and the whole month at a glance.',pg:'home',sel:'#days',up:1},
  {t:'Today\'s entries',b:'Your entries for today appear here with Edit and delete buttons. Each entry also records the time. Older days are in Summary.',pg:'home',sel:'#list',up:1},
- {t:'The menu',b:'Tap the menu button at the top left to open this menu: Home, Summary, Savings, Investment, Debts, Expecting, Recurring, Settings and About.',pg:'home',menu:1,sel:'#drawer nav'},
+ {t:'The menu',b:'Tap the menu button at the top left to open this menu: Home, Summary, Savings, Investment, Debts, Expecting, Recurring, Settings and About. Tithe and Charity appear here too once you set them up.',pg:'home',menu:1,sel:'#drawer nav'},
  {t:'Profiles',b:'Tap your profile here to add up to 3 profiles, for example Personal and Church. A profile can share your PIN or have its own PIN and name. You can send money between profiles that share a PIN.',pg:'home',menu:1,sel:'#profbtn'},
  {t:'Summary',b:'Pick Daily, Weekly or Monthly to see totals and entries for any period. The entries list starts short, and buttons under it show more. Search only looks inside the period you picked and adds up the results. Export to Excel, or copy and share as text. You can edit or delete older entries here too.',pg:'sum',sel:'#sk'},
  {t:'Savings and Investment',b:'Money you spend into Savings or Investment is added here, and money you receive from them is taken off. "Opening amount" is what you already had before using the app.',pg:'sav',sel:'#savT'},
  {t:'Debts',b:'Track money you owe and money owed to you. Receiving a Loan, or paying a Debt from the Home page, updates this automatically. Tick debts to export a statement.',pg:'debts',sel:'.dsum'},
  {t:'Expecting money',b:'Add money you expect to receive, with a date. You get reminders 7, 3 and 1 day before, and a question on the day. If it did not arrive, it moves to Debts and the app asks each morning for a week.',pg:'exp',sel:'#xw'},
- {t:'Settings',b:'Change the currency (your amounts are converted at the current rate), set notifications and their times, change your PIN, turn on fingerprint unlock, and back up or restore your records.',pg:'set',sel:'#cursel'},
+ {t:'Tithe and charity setup',b:'When you first set up the app, you are asked if you pay tithe. If you do, you choose how it is worked out: 10% of your total income for the month, or 10% of what is left after running costs such as fuel and car maintenance are taken out. If you say no, no Tithe item is created, and you can set it up here in Settings at any time.',pg:'set',sel:'#givCard'},
+ {t:'Tithe month by month',b:'The Tithe page in the menu adds up this month\'s tithe day by day. When the month ends you get a reminder, and during the first week of the new month you can tap Paid or Not paid. Paid moves it to Tithe paid. Not paid moves it to Tithe owed while the new month starts adding up.',pg:'set',sel:'#givCard'},
+ {t:'Charity giving',b:'You can also add a Charity section, for example if you do not pay tithe but want to give a percentage of your income to charity. You choose the percentage, and it works the same way, with its own page, reminders, owed and paid lists.',pg:'set',sel:'#givCard'},
+ {t:'Your tithe page',b:'This is your tithe page. The top card shows what has added up so far this month, with a day by day list. Below it you see what is waiting for your answer, what you owe, and what you have paid. How it is calculated can be changed at the bottom.',pg:'tithe',sel:'#pg-tithe .card',when:function(){return !!GV.tithe}},
+ {t:'Your charity page',b:'This is your charity page. It adds up the percentage you chose, day by day, and works like the tithe page: reminders at month end, then Paid or Not paid, with owed and paid lists below.',pg:'charity',sel:'#pg-charity .card',when:function(){return !!GV.charity}},
+ {t:'Settings',b:'Change the currency (your amounts are converted at the current rate), set notifications and their times, change your PIN, turn on fingerprint unlock, and back up or restore your records. On a new phone, tap "I already have a backup" on the first PIN screen to bring your records across.',pg:'set',sel:'#cursel'},
  {t:'You are ready',b:'Tip: download a backup from Settings regularly. To see this tour again, go to Settings or About and tap "Take the app tour".',pg:'home'}
 ];
-var TI=0,THL=null;
+var TI=0,THL=null,TS=[];
+function tourBuild(){TS=TSTEPS.filter(function(s){return !s.when||s.when()})}
 function tourClear(){if(THL){THL.classList.remove('tour-hl','tour-sp');THL=null}}
 function tourShow(){
- var s=TSTEPS[TI],last=TI===TSTEPS.length-1;
+ var s=TS[TI],last=TI===TS.length-1;
  tourClear();showPage(s.pg||'home');if(s.menu)openMenu();
- $('tourN').textContent='Step '+(TI+1)+' of '+TSTEPS.length;$('tourT').textContent=s.t;$('tourB').textContent=s.b;
- $('tourBar').style.width=Math.round((TI+1)/TSTEPS.length*100)+'%';
+ $('tourN').textContent='Step '+(TI+1)+' of '+TS.length;$('tourT').textContent=s.t;$('tourB').textContent=s.b;
+ $('tourBar').style.width=Math.round((TI+1)/TS.length*100)+'%';
  $('tourBack').hidden=TI===0;$('tourSkip').hidden=last;$('tourNext').textContent=last?'Finish':'Next';
  var el=s.sel?document.querySelector(s.sel):null;
  if(el&&s.up)el=el.closest('.card')||el;
@@ -1480,9 +1744,9 @@ function tourShow(){
  }else $('tour').classList.add('dim');
  $('tourNext').focus();
 }
-function tourOpen(){TI=0;$('tour').hidden=false;tourShow()}
+function tourOpen(){tourBuild();TI=0;$('tour').hidden=false;tourShow()}
 function tourClose(){tourClear();$('tour').hidden=true;$('tour').classList.remove('dim');closeMenu();showPage('home');maybeWizard()}
-$('tourNext').onclick=function(){if(TI>=TSTEPS.length-1)tourClose();else{TI++;tourShow()}};
+$('tourNext').onclick=function(){if(TI>=TS.length-1)tourClose();else{TI++;tourShow()}};
 $('tourBack').onclick=function(){if(TI>0){TI--;tourShow()}};
 $('tourSkip').onclick=tourClose;
 function maybeTour(){
@@ -1505,6 +1769,7 @@ function reloadData(){
  flags=jget(FK,{});if(!flags||typeof flags!=='object'||Array.isArray(flags))flags={};
  OPEN=jget(OPK,{});if(!OPEN||typeof OPEN!=='object'||Array.isArray(OPEN))OPEN={};
  expect=jget(EK,[]);if(!Array.isArray(expect))expect=[];
+ GV=gclean(jget(GK,null));
  var at=jget(ATK,[250,500,750]);AT=(Array.isArray(at)&&at.length===3&&at[0]>0&&at[1]>at[0]&&at[2]>at[1])?at:[250,500,750];
  CUR=ls(CUK,'GH₵');
  var keep=editId?entryById(editId):null;
@@ -1515,10 +1780,10 @@ window.addEventListener('storage',function(e){
  if(e.storageArea!==localStorage)return;
  var k=e.key;
  if(k===null){location.reload();return}
- if(k===KEY||k===DK||k===BK||k===CK||k===OPK||k===EK||k===RCK||k===ATK||k===CUK||k===FK)reloadData();
+ if(k===KEY||k===DK||k===BK||k===CK||k===OPK||k===EK||k===RCK||k===ATK||k===CUK||k===FK||k===GK)reloadData();
  else if(k===LKK){LK=jget(LKK,null)}
  else if(k===NK){mainName=ls(NK,'');if(!AP.owner){uname=mainName;showGreet()}}
- else if(k===NSK){S=Object.assign({style:'both',xr:true,bud:true,morn:true,mt:'07:00',eve:true,et:'21:00',inc:true,exp:true,bal:true},jget(NSK,{}))}
+ else if(k===NSK){S=Object.assign({style:'both',xr:true,bud:true,morn:true,mt:'07:00',eve:true,et:'21:00',inc:true,exp:true,bal:true,giv:true},jget(NSK,{}))}
  else if(k===PK){var np=jget(PK,null);if(np&&Array.isArray(np.list)){PR.list=np.list;var ap=PR.list.filter(function(x){return x.id===PID})[0];if(!ap){location.reload();return}AP=ap;setProfileUI();rtr();updPinKind();if(!$('pmod').hidden)rp()}}
 });
 
@@ -1541,7 +1806,7 @@ function updBk(){
 }
 function readProf(p){
  var s=sfxFor(p.id);
- return {id:p.id,name:p.name,currency:ls('cedi-tracker-cur-v1'+s,'GH₵'),items:jget('cedi-tracker-v1'+s,[]),cats:jget('cedi-tracker-cats-v1'+s,{}),budgets:jget('cedi-tracker-budgets-v1'+s,{}),debts:jget('cedi-tracker-debts-v1'+s,[]),open:jget('cedi-tracker-open-v1'+s,{}),expect:jget('cedi-tracker-expect-v1'+s,[]),rec:jget('cedi-tracker-recur-v1'+s,[]),thr:jget('cedi-tracker-thr-v1'+s,null)};
+ return {id:p.id,name:p.name,currency:ls('cedi-tracker-cur-v1'+s,'GH₵'),items:jget('cedi-tracker-v1'+s,[]),cats:jget('cedi-tracker-cats-v1'+s,{}),budgets:jget('cedi-tracker-budgets-v1'+s,{}),debts:jget('cedi-tracker-debts-v1'+s,[]),open:jget('cedi-tracker-open-v1'+s,{}),expect:jget('cedi-tracker-expect-v1'+s,[]),rec:jget('cedi-tracker-recur-v1'+s,[]),thr:jget('cedi-tracker-thr-v1'+s,null),giving:jget('cedi-tracker-giving-v1'+s,null)};
 }
 $('bkpAll').onclick=function(){
  var ps,data;
@@ -1555,9 +1820,9 @@ $('bkpAll').onclick=function(){
 function restoreAll(ra){
  var when=DRE.test(ra.exported)?ra.exported:'unknown date',list=[];
  try{ra.profiles.slice(0,3).forEach(function(q){list.push({q:q,c:cleanBackup(Object.assign({},q,{app:'Cedi Tracker'}))})})}
- catch(e){$('bmsg').textContent='Could not use this file. Choose a valid Cedi Tracker backup. Your current data was not changed.';return}
- if(!list.length){$('bmsg').textContent='This backup has no profiles.';return}
- if(!ask('This will replace the data of the matching profiles that share this PIN with the backup from '+when+' ('+list.length+' profile'+(list.length>1?'s':'')+'). Profiles with their own PIN are not touched.'))return;
+ catch(e){bm('Could not use this file. Choose a valid Cedi Tracker backup. Your current data was not changed.');return}
+ if(!list.length){bm('This backup has no profiles.');return}
+ if((hasData()||PR.list.length>1)&&!ask('This will replace the data of the matching profiles that share this PIN with the backup from '+when+' ('+list.length+' profile'+(list.length>1?'s':'')+'). Profiles with their own PIN are not touched.'))return;
  var done=0,skip=0;
  function nd(t){return function(x){return !DEF[t].some(function(d){return d.toLowerCase()===x.toLowerCase()})}}
  list.forEach(function(e){
@@ -1570,13 +1835,13 @@ function restoreAll(ra){
   var s=sfxFor(t.id);
   jset('cedi-tracker-v1'+s,c.items);jset('cedi-tracker-cats-v1'+s,{out:c.cats.out.filter(nd('out')),in:c.cats.in.filter(nd('in'))});
   jset('cedi-tracker-budgets-v1'+s,c.budgets);jset('cedi-tracker-debts-v1'+s,c.debts);jset('cedi-tracker-open-v1'+s,c.open);
-  jset('cedi-tracker-expect-v1'+s,c.expect);jset('cedi-tracker-recur-v1'+s,c.rec);jset('cedi-tracker-thr-v1'+s,c.thr||[250,500,750]);
+  jset('cedi-tracker-expect-v1'+s,c.expect);jset('cedi-tracker-recur-v1'+s,c.rec);jset('cedi-tracker-thr-v1'+s,c.thr||[250,500,750]);jset('cedi-tracker-giving-v1'+s,c.giving||gclean(null));
   jset('cedi-tracker-bflags-v1'+s,{});if(c.cur)lsSet('cedi-tracker-cur-v1'+s,c.cur);
   jset('cedi-tracker-lastbk-v1'+s,{d:today(),n:c.items.length,z:''});done++;
  });
  if(typeof ra.name==='string'&&ra.name.trim()&&!mainName&&!AP.owner){mainName=ra.name.trim().slice(0,60);lsSet(NK,mainName);uname=mainName;showGreet()}
  reloadData();setProfileUI();rtr();updPinKind();
- $('bmsg').textContent='Restored '+done+' profile'+(done===1?'':'s')+'.'+(skip?' '+skip+' skipped because there was no room for another profile.':'');
+ bm('Restored '+done+' profile'+(done===1?'':'s')+'.'+(skip?' '+skip+' skipped because there was no room for another profile.':''));if(locked&&!LK&&done)lockRestored();
 }
 
 /* ---------- quick add ---------- */
@@ -1669,7 +1934,7 @@ $('rsave').onclick=function(){
 
 /* ---------- render all & start ---------- */
 function resetPh(){$('amt').placeholder='Amount ('+CUR+')';$('damt').placeholder='Amount ('+CUR+')';$('dwho').placeholder="Person's name"}
-function renderAll(){resetPh();render();rd();rsum();rf('sav','Savings');rf('inv','Investment');fillYears();rx();rrec();rqa();updBk();rPrompts();rtr();if(!$('debtbox').hidden)fillDsel()}
+function renderAll(){resetPh();render();rd();rsum();rf('sav','Savings');rf('inv','Investment');fillYears();rx();rrec();rqa();updBk();rg();rPrompts();rtr();if(!$('debtbox').hidden)fillDsel()}
 applyCur();applyHide();fillCats();fillBCats();setProfileUI();updStat();updBio();recDays();
 renderAll();showGreet();showPage('home');updPinKind();
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
