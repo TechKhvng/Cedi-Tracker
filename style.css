@@ -111,3 +111,5 @@ textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px
 .pwt svg{display:block}
 .pw input[hidden]+.pwt{display:none}
 #rsmod{z-index:310}
+.cbi{fill:var(--in)}.cbo{fill:var(--out)}.ct{fill:var(--mute);font:9px 'Bricolage Grotesque',system-ui,sans-serif}
+.lkl{margin:0 0 14px;padding-left:20px;color:var(--ink);font-size:14px;line-height:1.6}
