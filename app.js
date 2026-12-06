@@ -256,7 +256,7 @@ $('cvUndo').onclick=function(){
 };
 
 /* ---------- categories ---------- */
-var DEF={in:['Salary','Savings','Investment','Gifts','Loan','Debt repayment'],out:['Food and water','Utility bills','Savings','Investment','Debt']};
+var DEF={in:['Salary','Savings','Investment','Gifts','Loan','Debt repayment'],out:['Food and water','Utility bills','Savings','Investment','Debt','Money lent']};
 var ST={out:['Fuel','Data & airtime','School','Church','Transport','Other'],in:['Bolt','Other']};
 function migrate(starters){
  var RNo=dict(),RNi=dict();RNo.Food='Food and water';RNo.Bills='Utility bills';RNi.Gift='Gifts';
@@ -284,7 +284,13 @@ function onCat(){
  var c=$('cat').value;
  $('cdel').hidden=!(c&&c!=='__new'&&XC[type].indexOf(c)>=0);
  $('crn').hidden=$('cdel').hidden;
- $('loanbox').hidden=!(type==='in'&&c==='Loan');
+ var lnd=type==='out'&&c==='Money lent',lon=type==='in'&&c==='Loan';
+ $('loanbox').hidden=!(lnd||lon);
+ if(lnd||lon){
+  $('lwlbl').textContent=lnd?'Who are you lending to? (required)':'Who gave you the loan? (required)';
+  $('ldlbl').textContent=lnd?'Date they will pay you back (optional)':'Repayment due date (optional)';
+  $('lhelp').textContent=lnd?'This is also added to Debts under "Owed to me". Your balance goes down now and goes back up when they pay you back. Lent money is not counted as spending, and what comes back is not counted as income.':'This will also be added to Debts under "I owe". The date above is the optional repayment due date.';
+ }
  var d=(type==='out'&&c==='Debt')||(type==='in'&&c==='Debt repayment');$('debtbox').hidden=!d;if(d)fillDsel();
 }
 function findDebt(id){return debts.filter(function(d){return String(d.id)===String(id)})[0]}
@@ -357,7 +363,7 @@ function checkBudget(c,m,quiet){
  jset(FK,flags);
  if(hit&&!quiet&&S.bud)notify('Budget alert: '+c,hit>=100?'You have reached 100% of your '+c+' budget ('+CUR+fmt(sp)+' of '+CUR+fmt(b)+').':'You have used '+hit+'% of your '+c+' budget ('+CUR+fmt(sp)+' of '+CUR+fmt(b)+').','bud-'+c);
 }
-function dayTot(d){var i=0,o=0;items.forEach(function(x){if(x.d===d&&!x.ob&&!fundx(x)){if(x.t==='in')i+=x.a;else o+=x.a}});return {i:i,o:o}}
+function dayTot(d){var i=0,o=0;items.forEach(function(x){if(x.d===d&&!x.ob&&!movedx(x)){if(x.t==='in')i+=x.a;else o+=x.a}});return {i:i,o:o}}
 function sumMsg(d,label){
  var t=dayTot(d),p=[];
  if(S.inc)p.push('In '+CUR+fmt(t.i));
@@ -667,8 +673,9 @@ function entryById(id){return items.filter(function(y){return String(y.id)===Str
 function delEntry(id){
  var x=entryById(id);if(!x)return;
  if(x.t==='out'&&(x.c==='Savings'||x.c==='Investment')&&fundTotal(x.c,x.id)<-0.005){alert('Deleting this would leave '+x.c.toLowerCase()+' below zero, because of withdrawals already recorded. Delete those withdrawals first.');return}
+ if(x.dl){var ld=findDebt(x.dl);if(ld&&ld.lent&&ld.pays&&ld.pays.length){alert('Some of this money has already been paid back. Delete those repayment entries first, then delete this one.');return}}
  var msg='Delete this entry ('+x.c+', '+CUR+fmt(x.a)+')?';
- if(x.dl)msg+=' The loan recorded in Debts will be removed too.';
+ if(x.dl)msg+=' The '+(x.lg?'record under Owed to me':'loan recorded')+' in Debts will be removed too.';
  if(x.pl)msg+=' The payment recorded against the debt will be removed too.';
  if(x.tr)msg+=' The matching entry in the other profile is not removed. Delete it there too if needed.';
  if(!ask(msg))return;
@@ -690,8 +697,8 @@ $('save').onclick=function(){
  var t0=today(),dv=$('date').value||t0,old=editId?entryById(editId):null;
  if(dv>t0){err('You cannot record an entry for a future date.');return}
  if(dv<addDays(t0,-BACK)&&!(old&&old.d===dv)){err('You can only record entries up to '+BACK+' days back.');return}
- var isLoan=type==='in'&&c==='Loan',isLink=(type==='out'&&c==='Debt')||(type==='in'&&c==='Debt repayment'),who='',ds=null;
- if(isLoan){who=$('lwho').value.trim();if(!who){err('Enter who gave you the loan.');$('lwho').focus();return}}
+ var isLoan=type==='in'&&c==='Loan',isLend=type==='out'&&c==='Money lent',isLink=(type==='out'&&c==='Debt')||(type==='in'&&c==='Debt repayment'),who='',ds=null;
+ if(isLoan||isLend){who=$('lwho').value.trim();if(!who){err(isLend?'Enter who you are lending to.':'Enter who gave you the loan.');$('lwho').focus();return}}
  if(isLink){
   ds=findDebt($('dsel').value);
   if(!ds){err(type==='out'?'Choose the debt you are clearing. Add the debt first if it is not listed.':'Choose who is paying you back. Add the debt first if it is not listed.');return}
@@ -705,7 +712,8 @@ $('save').onclick=function(){
   oldC=x.c;oldM=x.d.slice(0,7);x.t=e.t;x.a=e.a;x.c=e.c;x.n=e.n;x.d=e.d;if(XM.accts.length){if(wv)x.w=wv;else delete x.w}
  }else{e.id=Date.now()+Math.random();e.tm=hm();if(wv)e.w=wv;items.unshift(e);x=e}
  if(isLoan){var debt={id:Date.now()+Math.random(),k:'owe',w:who,a:a,n:x.n||'Loan',d:$('ldue').value,p:false,eid:x.id};debts.unshift(debt);x.dl=debt.id}
- if(isLink){ds.pays=ds.pays||[];ds.pays.push({a:a,d:x.d,eid:x.id});x.pl=ds.id;if(ds.a-paidOf(ds)<=0.005){ds.p=true;ds.pd=x.d}}
+ if(isLend){var lent={id:Date.now()+Math.random(),k:'owed',w:who,a:a,n:x.n||'Money lent',d:$('ldue').value,p:false,eid:x.id,lent:1};if(wv)lent.aw=wv;debts.unshift(lent);x.dl=lent.id;x.lg=1}
+ if(isLink){ds.pays=ds.pays||[];ds.pays.push({a:a,d:x.d,eid:x.id});x.pl=ds.id;if(ds.lent)x.lg=1;if(ds.a-paidOf(ds)<=0.005){ds.p=true;ds.pd=x.d}}
  viewM=x.d.slice(0,7);
  if(editId){endEdit();fillCats()}else{$('amt').value='';$('note').value='';$('lwho').value='';$('ldue').value='';$('date').value=today()}
  setType('in');fillCats();if(wv){XM.last=wv;xsave()}fillAcc();
@@ -754,20 +762,28 @@ function bindEntryBtns(root){
  document.querySelectorAll(root+' [data-id]').forEach(function(b){b.onclick=function(){delEntry(b.dataset.id)}});
  document.querySelectorAll(root+' [data-e]').forEach(function(b){b.onclick=function(){startEdit(b.dataset.e)}});
 }
-/* Savings and Investment money is moved, not spent: it stays in the balance but out of the spending totals */
+/* Savings, Investment and lent money are moved, not spent or earned: they stay in the balance but out of the money in and money out totals */
 function fundx(x){return x.c==='Savings'||x.c==='Investment'}
+function movedx(x){return !!x.lg||fundx(x)}
 function tally(arr){
- var o={inc:0,exp:0,ob:0,fund:0,by:dict(),all:dict()};
+ var o={inc:0,exp:0,ob:0,fund:0,sv:0,lo:0,lb:0,by:dict(),all:dict()};
  arr.forEach(function(x){
   if(x.ob){o.ob+=x.a;return}
   if(x.t==='out')o.all[x.c]=(o.all[x.c]||0)+x.a;
-  if(fundx(x))o.fund+=x.t==='out'?x.a:-x.a;
+  if(x.lg){if(x.t==='out')o.lo+=x.a;else o.lb+=x.a;o.fund+=x.t==='out'?x.a:-x.a}
+  else if(fundx(x)){o.sv+=x.t==='out'?x.a:-x.a;o.fund+=x.t==='out'?x.a:-x.a}
   else if(x.t==='in')o.inc+=x.a;
   else{o.exp+=x.a;o.by[x.c]=(o.by[x.c]||0)+x.a}
  });
  return o;
 }
-function fundLine(f){return f?(f>0?'Moved to savings and investment: ':'Taken out of savings and investment: ')+CUR+fmt(Math.abs(f)):''}
+function fundLine(o){
+ var p=[],f=cents(o.sv),lo=cents(o.lo),lb=cents(o.lb);
+ if(f)p.push((f>0?'Moved to savings and investment: ':'Taken out of savings and investment: ')+CUR+fmt(Math.abs(f)));
+ if(lo)p.push('Money lent out: '+CUR+fmt(lo));
+ if(lb)p.push('Paid back to you: '+CUR+fmt(lb));
+ return p.join(' · ');
+}
 /* balance carried forward: everything recorded before a given date */
 function bfBefore(d){var s=0;items.forEach(function(x){if(x.d<d)s+=x.t==='in'?x.a:-x.a});return cents(s)}
 function hasBefore(d){return items.some(function(x){return x.d<d})}
@@ -776,18 +792,18 @@ function render(){
  if(!ms[viewM])viewM=cm;
  $('mon').innerHTML=Object.keys(ms).sort().reverse().map(function(k){return '<option value="'+k+'"'+(k===viewM?' selected':'')+'>'+monthName(k)+'</option>'}).join('');
  $('ttl').textContent='Balance for '+$('mon').options[$('mon').selectedIndex].text;
- var tl=tally(items.filter(function(x){return x.d.slice(0,7)===viewM})),inc=tl.inc,exp=tl.exp,ob=tl.ob,by=tl.by,fd=cents(tl.fund);
+ var tl=tally(items.filter(function(x){return x.d.slice(0,7)===viewM})),inc=tl.inc,exp=tl.exp,ob=tl.ob,by=tl.by,fl=fundLine(tl);
  $('inc').textContent=fmt(inc);$('exp').textContent=fmt(exp);
  var m0=viewM+'-01',bf=bfBefore(m0),b=cents(bf+inc+ob-exp-tl.fund);
  $('bal').textContent=money(b);$('bal').className='bal '+(b<0?'out':'');
- $('fundline').textContent=fundLine(fd);$('fundline').hidden=!fd;
+ $('fundline').textContent=fl;$('fundline').hidden=!fl;
  $('runbal').innerHTML=hasBefore(m0)?'Brought forward from earlier months: <b class="sb'+(bf<0?' out':'')+'">'+money(bf)+'</b>':'';
  $('lgm').innerHTML=lgd(['up to '+CUR+fmtT(AT[0]),'up to '+CUR+fmtT(AT[1]),'up to '+CUR+fmtT(AT[2]),'above '+CUR+fmtT(AT[2])]);
  var keys=Object.keys(by).sort(function(a,c){return by[c]-by[a]});
  $('bars').innerHTML=keys.length?keys.map(function(k){return '<div class="bar">'+esc(k)+' · '+CUR+fmt(by[k])+'<i class="l'+lvA(by[k])+'" style="width:'+Math.round(by[k]/exp*100)+'%"></i></div>'}).join(''):'<p class="empty">Add a spending entry to see your breakdown.</p>';
  rb(tl.all);
  var pm=(function(){var p=viewM.split('-'),d=new Date(+p[0],+p[1]-2,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})(),lim=viewM===cm?+t.slice(8):31,pe=0,lb=viewM===cm?'the same days last month':'the month before',cp=$('cmp');
- items.forEach(function(x){if(x.t==='out'&&!x.ob&&!fundx(x)&&x.d.slice(0,7)===pm&&+x.d.slice(8)<=lim)pe+=x.a});
+ items.forEach(function(x){if(x.t==='out'&&!x.ob&&!movedx(x)&&x.d.slice(0,7)===pm&&+x.d.slice(8)<=lim)pe+=x.a});
  if(!pe&&!exp)cp.textContent='';
  else if(!pe)cp.textContent='No money out was recorded last month to compare with.';
  else if(Math.abs(exp-pe)<0.005)cp.textContent='Money out is the same as '+lb+'.';
@@ -798,7 +814,7 @@ function render(){
   if(dd>t){wkL+='<div class="rw fut"><span>'+dlab(dd)+'</span><span>–</span><span>–</span></div>';return}
   var q=dayTot(dd);wkI+=q.i;wkO+=q.o;wkL+=rw(dlab(dd)+(dd===t?' (today)':''),q.i,q.o,(dd===t?'td ':'')+'tap','data-day="'+dd+'" role="button" tabindex="0" aria-label="Open '+dlab(dd)+' in Summary"');
  });
- $('days').innerHTML=rh()+wkL+rw('Week total',wkI,wkO,'tt')+'<p class="empty" style="margin-top:6px">'+(wkDays[0].slice(0,7)!==wkDays[6].slice(0,7)?'This week crosses two months, so its total can differ from the By week list below, which only counts days in this month. ':'')+'Monday to Sunday. Tap a day to see its entries. Earlier weeks are in Summary. Savings and investment are not counted as spending.</p>';
+ $('days').innerHTML=rh()+wkL+rw('Week total',wkI,wkO,'tt')+'<p class="empty" style="margin-top:6px">'+(wkDays[0].slice(0,7)!==wkDays[6].slice(0,7)?'This week crosses two months, so its total can differ from the By week list below, which only counts days in this month. ':'')+'Monday to Sunday. Tap a day to see its entries. Earlier weeks are in Summary. Savings, investment and money you lend are not counted as spending.</p>';
  document.querySelectorAll('#days [data-day]').forEach(function(r){
   r.onclick=function(){openDay(r.dataset.day)};
   r.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openDay(r.dataset.day)}};
@@ -806,12 +822,12 @@ function render(){
  var cs=wkStart(cm+'-01'),me=monthEnd(cm),wh='';
  while(dstr(cs.getTime())<=me){
   var a0=dstr(cs.getTime()),a1=dstr(wkEnd(cs).getTime()),c0=a0<cm+'-01'?cm+'-01':a0,c1=a1>me?me:a1,wi=0,wo=0;
-  items.forEach(function(x){if(x.d>=c0&&x.d<=c1&&!x.ob&&!fundx(x)){if(x.t==='in')wi+=x.a;else wo+=x.a}});
+  items.forEach(function(x){if(x.d>=c0&&x.d<=c1&&!x.ob&&!movedx(x)){if(x.t==='in')wi+=x.a;else wo+=x.a}});
   wh=rw(dshort(c0)+(c0!==c1?' to '+dshort(c1):''),wi,wo)+wh;cs=new Date(cs.getFullYear(),cs.getMonth(),cs.getDate()+7);
  }
  $('weeks').innerHTML=rh()+wh+'<p class="empty" style="margin-top:6px">Weeks run Monday to Sunday, cut to the days inside the current month.</p>';
  var tc=tally(items.filter(function(x){return x.d.slice(0,7)===cm})),cbf=bfBefore(cm+'-01'),cbal=cents(cbf+tc.inc+tc.ob-tc.exp-tc.fund);
- $('mtot').innerHTML=rh()+rw(monthName(cm),tc.inc,tc.exp)+'<p class="empty" style="margin-top:6px">Balance: <b class="sb '+(cbal<0?'out':'')+'">'+money(cbal)+'</b>'+(hasBefore(cm+'-01')?' (includes <b class="sb">'+money(cbf)+'</b> brought forward)':'')+(cents(tc.fund)?'. '+esc(fundLine(cents(tc.fund))):'')+'</p>';
+ $('mtot').innerHTML=rh()+rw(monthName(cm),tc.inc,tc.exp)+'<p class="empty" style="margin-top:6px">Balance: <b class="sb '+(cbal<0?'out':'')+'">'+money(cbal)+'</b>'+(hasBefore(cm+'-01')?' (includes <b class="sb">'+money(cbf)+'</b> brought forward)':'')+(fundLine(tc)?'. '+esc(fundLine(tc)):'')+'</p>';
  var te=items.filter(function(x){return x.d===t});
  $('list').innerHTML=te.length?te.map(function(x){return eRow(x,true)}).join(''):'<p class="empty">No entries today.</p>';
  bindEntryBtns('#list');dateLimits();
@@ -833,7 +849,7 @@ function sumRange(){
 }
 function sumData(from,to){
  var mi=items.filter(function(x){return x.d>=from&&x.d<=to}).sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0}),tl=tally(mi);
- return {mi:mi,inc:tl.inc,exp:tl.exp,ob:tl.ob,by:tl.by,fund:tl.fund};
+ return {mi:mi,inc:tl.inc,exp:tl.exp,ob:tl.ob,by:tl.by,fund:tl.fund,sv:tl.sv,lo:tl.lo,lb:tl.lb};
 }
 
 /* Summary entries: show a short list first, with buttons to show more.
@@ -851,7 +867,7 @@ function sxDayGroups(mi){
 function sxCount(gs){return gs.reduce(function(s,g){return s+g.items.length},0)}
 function sxDay(g){
  var i=0,o=0;
- g.items.forEach(function(x){if(x.ob||fundx(x))return;if(x.t==='in')i+=x.a;else o+=x.a});
+ g.items.forEach(function(x){if(x.ob||movedx(x))return;if(x.t==='in')i+=x.a;else o+=x.a});
  return '<div class="gh">'+dlab(g.d)+' · In '+fmt(i)+' · Out '+fmt(o)+'</div><div>'+g.items.map(function(x){return eRow(x,true)}).join('')+'</div>';
 }
 function sxHtml(d,r){
@@ -908,10 +924,10 @@ function bindSx(){
  }});
 }
 function rsum(){
- var r=sumRange(),d=sumData(r[0],r[1]),cf=sk==='m'||sk==='r',bf=cf?bfBefore(r[0]):0,fd=cents(d.fund);
+ var r=sumRange(),d=sumData(r[0],r[1]),cf=sk==='m'||sk==='r',bf=cf?bfBefore(r[0]):0,fl=fundLine(d);
  $('srange').textContent=r[2];
  $('sin').textContent=fmt(d.inc);$('sout').textContent=fmt(d.exp);
- $('sfund').textContent=fundLine(fd);$('sfund').hidden=!fd;
+ $('sfund').textContent=fl;$('sfund').hidden=!fl;
  $('sbf').hidden=!(cf&&hasBefore(r[0]));$('sbfv').textContent=money(bf);
  $('sbal').textContent=money(bf+d.inc+d.ob-d.exp-d.fund);
  var keys=Object.keys(d.by).sort(function(a,b){return d.by[b]-d.by[a]});
@@ -921,7 +937,7 @@ function rsum(){
  rq();
 }
 function sumText(){
- var r=sumRange(),d=sumData(r[0],r[1]),cf=sk==='m'||sk==='r',bf=cf?bfBefore(r[0]):0,fd=cents(d.fund),L=['SUMMARY - '+r[2],'Exported: '+today(),'','Money in: '+CUR+fmt(d.inc),'Money out: '+CUR+fmt(d.exp)].concat(fd?[fundLine(fd)]:[],d.ob?['Opening balance: '+CUR+fmt(d.ob)]:[],cf&&hasBefore(r[0])?['Brought forward from earlier months: '+money(bf)]:[],['Balance: '+money(bf+d.inc+d.ob-d.exp-d.fund),'']);
+ var r=sumRange(),d=sumData(r[0],r[1]),cf=sk==='m'||sk==='r',bf=cf?bfBefore(r[0]):0,fl=fundLine(d),L=['SUMMARY - '+r[2],'Exported: '+today(),'','Money in: '+CUR+fmt(d.inc),'Money out: '+CUR+fmt(d.exp)].concat(fl?[fl]:[],d.ob?['Opening balance: '+CUR+fmt(d.ob)]:[],cf&&hasBefore(r[0])?['Brought forward from earlier months: '+money(bf)]:[],['Balance: '+money(bf+d.inc+d.ob-d.exp-d.fund),'']);
  var keys=Object.keys(d.by).sort(function(a,b){return d.by[b]-d.by[a]});
  if(keys.length){L.push('Spending by category:');keys.forEach(function(k){L.push('- '+k+': '+CUR+fmt(d.by[k]))});L.push('')}
  if(d.mi.length){L.push('Entries:');d.mi.forEach(function(x){var a=x.w&&acctById(x.w);L.push(x.d+(x.tm?' '+x.tm:'')+' | '+(x.t==='in'?'Received':'Spent')+' | '+x.c+(x.n?' | '+x.n:'')+(a?' | '+a.name:'')+' | '+CUR+fmt(x.a))})}
@@ -985,8 +1001,8 @@ fundPage('inv','Investment','Investment','investment');
 /* ---------- debts ---------- */
 var dtype='owe',editDebt=null,sel={},cur=null;
 document.querySelectorAll('#dseg button').forEach(function(b){b.onclick=function(){setDtype(b.dataset.d)}});
-function setDtype(k){dtype=k;document.querySelectorAll('#dseg button').forEach(function(x){x.classList.toggle('on',x.dataset.d===k)})}
-function endDebtEdit(){editDebt=null;$('dsave').textContent='Add debt';$('dcancel').hidden=true;$('dwho').value='';$('damt').value='';$('dnote').value='';$('ddue').value=''}
+function setDtype(k){dtype=k;document.querySelectorAll('#dseg button').forEach(function(x){x.classList.toggle('on',x.dataset.d===k)});$('dsrcbox').hidden=k!=='owed';dHelp()}
+function endDebtEdit(){editDebt=null;$('dsave').textContent='Add debt';$('dcancel').hidden=true;$('dwho').value='';$('damt').value='';$('dnote').value='';$('ddue').value='';$('dsrc').value='svc';$('dsrc').disabled=false}
 $('dcancel').onclick=endDebtEdit;
 $('dsave').onclick=function(){
  var a=cents(parseFloat($('damt').value)),w=$('dwho').value.trim();
@@ -996,22 +1012,40 @@ $('dsave').onclick=function(){
   var ok=true;
   debts.forEach(function(x){if(x.id===editDebt){
    var pd=paidAmt(x);
+   if(x.lent&&x.eid&&(Math.abs(a-x.a)>0.004||dtype!==x.k)){ok=false;alert('The amount of money you lent cannot be changed here, because it matches an entry on Home. Delete that entry on Home and add it again.');return}
    if(a<pd-0.005){ok=false;$('damt').value='';$('damt').placeholder='Cannot be less than paid so far ('+fmt(pd)+')';return}
    if(x.d!==$('ddue').value){x.r={};x.cn='';x.rn=0}
    x.k=dtype;x.w=w;x.a=a;x.n=$('dnote').value.trim();x.d=$('ddue').value;
+   if(!x.eid){
+    var wasL=!!x.lent,isL=dtype==='owed'&&$('dsrc').value==='lent';
+    if(isL)x.lent=1;else delete x.lent;
+    if(wasL!==isL){items.forEach(function(y){if(y.t==='in'&&String(y.pl)===String(x.id)){if(isL)y.lg=1;else delete y.lg}});save()}
+   }
    if(pd>0&&a-pd<=0.005){x.p=true;x.pd=x.pd||today()}else if(a-pd>0.005){x.p=false;x.pd=''}
   }});
   if(!ok){$('damt').focus();return}
   endDebtEdit();
- }else debts.unshift({id:Date.now()+Math.random(),k:dtype,w:w,a:a,n:$('dnote').value.trim(),d:$('ddue').value,p:false});
- $('dwho').value='';$('damt').value='';$('dnote').value='';$('ddue').value='';dsave();rd();
+ }else{var nd={id:Date.now()+Math.random(),k:dtype,w:w,a:a,n:$('dnote').value.trim(),d:$('ddue').value,p:false};if(dtype==='owed'&&$('dsrc').value==='lent')nd.lent=1;debts.unshift(nd)}
+ $('dwho').value='';$('damt').value='';$('dnote').value='';$('ddue').value='';$('dsrc').value='svc';dsave();renderAll();
 };
 function plist(x){
  return (x.pays&&x.pays.length)?'<div class="pl">'+x.pays.map(function(p,i){
-  return '<div><span>'+(p.d||'')+' · '+(x.k==='owe'?'Paid':'Received')+' '+CUR+fmt(p.a)+'</span>'+(p.eid?'<span></span>':'<span><button class="pd" data-ep="'+x.id+'|'+i+'">Edit</button><button data-dp="'+x.id+'|'+i+'" aria-label="Remove payment">×</button></span>')+'</div>';
+  return '<div><span>'+(p.d||'')+' · '+(x.k==='owe'?'Paid':'Received')+' '+CUR+fmt(p.a)+'</span>'+(p.eid?(x.k==='owed'?'<span><button data-dp="'+x.id+'|'+i+'" aria-label="Remove payment">×</button></span>':'<span></span>'):'<span><button class="pd" data-ep="'+x.id+'|'+i+'">Edit</button><button data-dp="'+x.id+'|'+i+'" aria-label="Remove payment">×</button></span>')+'</div>';
  }).join('')+'</div>':'';
 }
+/* money received on a debt owed to me goes into the balance as a linked entry. Lent money is kept out of the income totals; payment for work or services counts as income */
+function owedBack(x,v){
+ var ex={pl:x.id};
+ if(x.lent)ex.lg=1;
+ if(XM.accts.length&&x.aw&&acctById(x.aw))ex.w=x.aw;
+ return addEntry('in',v,'Debt repayment','From '+x.w,today(),ex);
+}
+function owedToast(x,v){toast('Money received',CUR+fmt(v)+' from '+x.w+' was added to your balance'+(x.lent?'. It is not counted as income.':' as money in.'))}
+function dHelp(){
+ $('dhelp').textContent=dtype==='owed'?'Use this for money you are owed for work or services. When you record a payment or tap Pay in full, the money is added to your balance, counts as money in and counts towards tithe. If you lent someone money, record it on Home instead: choose Spent, then Money lent. That takes the money out of your balance, adds it here, and puts it back when they pay, without counting it as spending or income.':'Use this for money you owe that did not come in as cash. If someone lent you money, record it on Home: choose Received, then Loan.';
+}
 function rd(){
+ dHelp();
  var list=debts.slice().sort(function(a,b){if(a.p!==b.p)return a.p?1:-1;if(a.d&&b.d)return a.d<b.d?-1:a.d>b.d?1:0;if(a.d)return -1;if(b.d)return 1;return 0});
  var o=0,m=0,ids={};
  debts.forEach(function(x){ids[x.id]=1;if(!x.p){var r=x.a-paidAmt(x);if(x.k==='owe')o+=r;else m+=r}});
@@ -1025,6 +1059,7 @@ function rd(){
    +(x.p?(x.k==='owe'?'Paid off':'Paid back to me'):(x.k==='owe'?'I owe':'Owes me'))
    +(x.d&&!x.p?' · Due '+x.d+(x.d<today()?' (overdue)':''):'')
    +(paidOf(x)>0?' · Paid '+fmt(paidOf(x))+' of '+fmt(x.a):'')
+   +(x.lent?' · Money I lent':'')
    +(x.ask&&!x.p&&x.ask.n<7?' · Checking each morning':'')
    +'</small></span>'
    +'<span class="'+(x.k==='owe'?'out':'in')+'"><b>'+fmt(x.p?x.a:rem)+'</b>'
@@ -1037,18 +1072,39 @@ function rd(){
  document.querySelectorAll('[data-p]').forEach(function(b){b.onclick=function(){
   var x=findDebt(b.dataset.p);if(!x)return;
   x.pays=x.pays||[];
-  if(!x.p){var r=x.a-paidOf(x);if(r>0)x.pays.push({a:r,d:today()});x.p=true;x.pd=today()}
-  else{var lp=x.pays[x.pays.length-1];if(lp&&lp.eid){alert('The last payment was recorded from a money out entry. Delete that entry on Home to undo it.');return}x.pays.pop();x.p=false;x.pd=''}
-  dsave();rd();
+  var back=0;
+  if(!x.p){
+   var r=x.a-paidOf(x);
+   if(r>0){
+    var pp={a:r,d:today()};
+    if(x.k==='owed'){r=cents(r);if(r>=0.01){pp.a=r;pp.eid=owedBack(x,r).id;back=r}else pp=null}
+    if(pp)x.pays.push(pp);
+   }
+   x.p=true;x.pd=today();
+  }
+  else{
+   var lp=x.pays[x.pays.length-1];
+   if(lp&&lp.eid){
+    var le=entryById(lp.eid);
+    if(le&&x.k!=='owed'){alert('The last payment was recorded as an entry on Home. Delete that entry on Home to undo it.');return}
+    if(le){if(!confirm('Undo this payment? The money in entry that was added to your balance will be removed.'))return;items=items.filter(function(y){return y!==le});save()}
+   }
+   x.pays.pop();x.p=false;x.pd='';
+  }
+  dsave();renderAll();
+  if(back)owedToast(x,back);
  }});
  document.querySelectorAll('[data-pay]').forEach(function(b){b.onclick=function(){
   var inp=$('pi'+b.dataset.pay),v=cents(parseFloat(inp.value));
   if(!(v>=0.01)){inp.focus();return}
   var x=findDebt(b.dataset.pay);if(!x)return;
   var left=x.a-paidOf(x);if(v>left)v=left;
-  x.pays=x.pays||[];x.pays.push({a:v,d:today()});
+  var pp={a:v,d:today()},back=0;
+  if(x.k==='owed'){v=cents(v);if(v<0.01){inp.focus();return}pp.a=v;pp.eid=owedBack(x,v).id;back=v}
+  x.pays=x.pays||[];x.pays.push(pp);
   if(x.a-paidOf(x)<=0.005){x.p=true;x.pd=today()}
-  dsave();rd();
+  dsave();renderAll();
+  if(back)owedToast(x,back);
  }});
  document.querySelectorAll('[data-ep]').forEach(function(b){b.onclick=function(){
   var q=b.dataset.ep.split('|'),x=findDebt(q[0]);if(!x)return;
@@ -1060,13 +1116,15 @@ function rd(){
  }});
  document.querySelectorAll('[data-dp]').forEach(function(b){b.onclick=function(){
   var q=b.dataset.dp.split('|'),x=findDebt(q[0]);if(!x)return;
-  if(!ask('Remove this payment record?'))return;
+  var pay=x.pays[+q[1]],pe=pay&&pay.eid?entryById(pay.eid):null;
+  if(!ask(pe?'Remove this payment? The money in entry that was added to your balance will be removed too.':'Remove this payment record?'))return;
+  if(pe){items=items.filter(function(y){return y!==pe});save()}
   x.pays.splice(+q[1],1);if(x.p&&x.a-paidOf(x)>0.005){x.p=false;x.pd=''}
-  dsave();rd();
+  dsave();renderAll();
  }});
  document.querySelectorAll('[data-de]').forEach(function(b){b.onclick=function(){
   var x=findDebt(b.dataset.de);if(!x)return;
-  editDebt=x.id;setDtype(x.k);$('dwho').value=x.w;$('damt').value=x.a;$('dnote').value=x.n||'';$('ddue').value=x.d||'';
+  editDebt=x.id;setDtype(x.k);$('dwho').value=x.w;$('damt').value=x.a;$('dnote').value=x.n||'';$('ddue').value=x.d||'';$('dsrc').value=x.lent?'lent':'svc';$('dsrc').disabled=!!(x.lent&&x.eid);
   $('dsave').textContent='Save changes';$('dcancel').hidden=false;$('dwho').focus();$('dwho').scrollIntoView({behavior:'smooth',block:'center'});
  }});
  document.querySelectorAll('[data-x]').forEach(function(b){b.onclick=function(){
@@ -1188,11 +1246,11 @@ $('sxl').onclick=function(){
 function expo(label,from,to,fname,msgId){
  var say=function(t){$(msgId).textContent=t},C='('+CUR+')';
  try{
-  var all0=items.filter(function(x){return x.d>=from&&x.d<=to}),mi=all0.filter(function(x){return !x.ob}),tl=tally(all0),obv=tl.ob,inc=tl.inc,exp=tl.exp,by=tl.by,fnd=tl.fund,mf=mi.filter(function(x){return !fundx(x)}),o=0,w=0,bfv=bfBefore(from);
+  var all0=items.filter(function(x){return x.d>=from&&x.d<=to}),mi=all0.filter(function(x){return !x.ob}),tl=tally(all0),obv=tl.ob,inc=tl.inc,exp=tl.exp,by=tl.by,fnd=tl.fund,mf=mi.filter(function(x){return !movedx(x)}),o=0,w=0,bfv=bfBefore(from);
   debts.forEach(function(x){if(!x.p){var r=x.a-paidAmt(x);if(x.k==='owe')o+=r;else w+=r}});
   var wb=XLSX.utils.book_new();
   var add=function(rows,name,cols){var ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=cols;XLSX.utils.book_append_sheet(wb,ws,name)};
-  add([['Statement: '+label],['Period',from+' to '+to],['Exported',today()],[],['Money in '+C,inc],['Money out '+C,exp],['Moved to savings and investment '+C,cents(fnd)],['Opening balance '+C,obv],['Balance for this period '+C,cents(inc+obv-exp-fnd)],['Brought forward from before this period '+C,bfv],['Closing balance '+C,cents(bfv+inc+obv-exp-fnd)],['Number of entries',mi.length],[],['Debts, as of '+today()],['Still owed by me '+C,o],['Still owed to me '+C,w]],'Summary',[{wch:40},{wch:22}]);
+  add([['Statement: '+label],['Period',from+' to '+to],['Exported',today()],[],['Money in '+C,inc],['Money out '+C,exp],['Moved to savings and investment '+C,cents(tl.sv)],['Money lent out '+C,cents(tl.lo)],['Paid back to you '+C,cents(tl.lb)],['Opening balance '+C,obv],['Balance for this period '+C,cents(inc+obv-exp-fnd)],['Brought forward from before this period '+C,bfv],['Closing balance '+C,cents(bfv+inc+obv-exp-fnd)],['Number of entries',mi.length],[],['Debts, as of '+today()],['Still owed by me '+C,o],['Still owed to me '+C,w]],'Summary',[{wch:40},{wch:22}]);
   var D1=[['Date','Money in '+C,'Money out '+C,'Balance '+C]],dm={};
   mf.forEach(function(x){var g=dm[x.d]||(dm[x.d]={i:0,o:0});if(x.t==='in')g.i+=x.a;else g.o+=x.a});
   Object.keys(dm).sort().forEach(function(k){D1.push([k,dm[k].i,dm[k].o,dm[k].i-dm[k].o])});
@@ -1211,7 +1269,7 @@ function expo(label,from,to,fname,msgId){
   add(B,'By month',[{wch:20},{wch:16},{wch:16},{wch:16}]);
   var E=[['Date','Time','Type','Category','Note','Amount '+C,'Account']];
   mi.slice().sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:0}).forEach(function(x){E.push([x.d,x.tm||'',x.t==='in'?'Received':'Spent',x.c,x.n||'',x.a,(acctById(x.w)||{name:''}).name])});
-  E.push([],['','','','','Total received',inc],['','','','','Total spent',exp],['','','','','Moved to savings and investment',cents(fnd)]);
+  E.push([],['','','','','Total received',inc],['','','','','Total spent',exp],['','','','','Moved to savings and investment',cents(tl.sv)],['','','','','Money lent out',cents(tl.lo)],['','','','','Paid back to you',cents(tl.lb)]);
   add(E,'Entries',[{wch:12},{wch:8},{wch:10},{wch:16},{wch:28},{wch:16},{wch:14}]);
   var Ct=[['Category','Spent '+C,'Share','Monthly budget '+C]];
   Object.keys(by).sort(function(a,b){return by[b]-by[a]}).forEach(function(k){Ct.push([k,by[k],(exp?Math.round(by[k]/exp*100):0)+'%',budgets[k]||''])});
@@ -1356,10 +1414,10 @@ $('trgo').onclick=function(){
 
 /* ---------- giving: tithe and charity ---------- */
 var GNAME={tithe:'Tithe',charity:'Charity'};
-var NOTINC=dict();['Loan','Debt repayment','Savings','Investment','Transfer in','Balance adjustment'].forEach(function(k){NOTINC[k]=1});
-function gIncome(x){return x.t==='in'&&!x.ob&&!NOTINC[x.c]}
+var NOTINC=dict();['Loan','Savings','Investment','Transfer in','Balance adjustment'].forEach(function(k){NOTINC[k]=1});
+function gIncome(x){return x.t==='in'&&!x.ob&&!x.lg&&!NOTINC[x.c]}
 function gCost(x,cfg){return cfg.basis==='net'&&x.t==='out'&&cfg.costs.indexOf(x.c)>=0}
-function gCostCats(){var skip=['Savings','Investment','Debt','Tithe','Charity'];return allCats('out').filter(function(c){return skip.indexOf(c)<0})}
+function gCostCats(){var skip=['Savings','Investment','Debt','Money lent','Tithe','Charity'];return allCats('out').filter(function(c){return skip.indexOf(c)<0})}
 function gDefCosts(){return allCats('out').indexOf('Fuel')>=0?['Fuel']:[]}
 function ensureCat(t,c){if(allCats(t).some(function(x){return x.toLowerCase()===c.toLowerCase()}))return;XC[t].push(c);jset(CK,XC);fillCats();fillBCats()}
 function prevMonth(m){var p=m.split('-'),d=new Date(+p[0],+p[1]-2,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)}
@@ -1475,7 +1533,7 @@ function gPage(k){
  h+='<div class="card"><h2>'+nm+' owed</h2>'+(owed.length?owed.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>Not paid yet</small></span><span class="out"><b>'+fmt(r.a)+'</b><button class="pd" data-gp="'+r.id+'">Paid</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total owed: <b class="out">'+CUR+fmt(tot(owed))+'</b></p>':'<p class="empty">Nothing owed.</p>')+'</div>';
  h+='<div class="card"><h2>'+nm+' paid</h2>'+(paid.length?paid.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>'+(r.pd?'Paid '+esc(r.pd):'Paid before')+'</small></span><span class="in"><b>'+fmt(r.a)+'</b><button class="pd" data-gu="'+r.id+'">Undo</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total paid: <b class="in">'+CUR+fmt(tot(paid))+'</b></p>':'<p class="empty">Nothing marked as paid yet.</p>')+'</div>';
  h+='<div class="card"><h2>'+nm+' settings</h2><p class="empty" style="margin-bottom:8px">Calculated as '+gBasisText(cfg)+'.</p>'
-  +'<p class="empty" style="margin-bottom:8px">Counted as income: all money received except loans, debt repayments, savings and investment withdrawals, transfers between profiles and your opening balance.</p>'
+  +'<p class="empty" style="margin-bottom:8px">Counted as income: all money received, including payments for work or services, except loans, lent money that is paid back to you, savings and investment withdrawals, transfers between profiles and your opening balance.</p>'
   +'<label class="opt"><input type="checkbox" data-grec="'+k+'"'+(cfg.rec?' checked':'')+'>Record it as money out when I tap Paid</label>'
   +'<div class="pf">'+(gBack(k).length?'<button class="pd" data-gbk="'+k+'">Calculate earlier months</button>':'')+'<button class="pd" data-gchg="'+k+'">Change how it is calculated</button><button class="pd" data-grm="'+k+'">Remove this section</button></div></div>';
  $('pg-'+k).innerHTML=h;bindG();
@@ -1769,7 +1827,7 @@ function cleanBackup(d){
  d.items.forEach(function(x){
   if(!x||!isNum(x.a)||x.a<=0||!isNum(x.id)||!DRE.test(x.d)||(x.t!=='in'&&x.t!=='out'))throw new Error('entry');
   var e={id:x.id,t:x.t,a:x.a,c:str(x.c)||'Other',n:str(x.n),d:x.d};
-  if(typeof x.w==='string'&&x.w&&x.w.length<=40)e.w=x.w;if(isNum(x.dl))e.dl=x.dl;if(isNum(x.pl))e.pl=x.pl;if(typeof x.tm==='string'&&/^\d{2}:\d{2}$/.test(x.tm))e.tm=x.tm;if(x.ob)e.ob=1;if(x.tr)e.tr=1;out.items.push(e);
+  if(typeof x.w==='string'&&x.w&&x.w.length<=40)e.w=x.w;if(isNum(x.dl))e.dl=x.dl;if(isNum(x.pl))e.pl=x.pl;if(typeof x.tm==='string'&&/^\d{2}:\d{2}$/.test(x.tm))e.tm=x.tm;if(x.ob)e.ob=1;if(x.tr)e.tr=1;if(x.lg)e.lg=1;out.items.push(e);
  });
  (d.debts===undefined?[]:d.debts).forEach(function(x){
   if(!x||!isNum(x.a)||x.a<=0||!isNum(x.id)||(x.k!=='owe'&&x.k!=='owed')||(x.d&&!DRE.test(x.d))||(x.pd&&!DRE.test(x.pd)))throw new Error('debt');
@@ -1779,7 +1837,7 @@ function cleanBackup(d){
    var pp={a:q.a,d:q.d||''};if(isNum(q.eid))pp.eid=q.eid;pays.push(pp);
   });
   var dd={id:x.id,k:x.k,w:str(x.w),a:x.a,n:str(x.n),d:x.d||'',p:!!x.p,pd:x.pd||''};
-  if(isNum(x.eid))dd.eid=x.eid;if(pays.length)dd.pays=pays;if(x.ask&&typeof x.ask==='object')dd.ask={last:str(x.ask.last),n:isNum(x.ask.n)?x.ask.n:0,pend:str(x.ask.pend)};out.debts.push(dd);
+  if(isNum(x.eid))dd.eid=x.eid;if(x.lent)dd.lent=1;if(typeof x.aw==='string'&&x.aw&&x.aw.length<=40)dd.aw=x.aw;if(pays.length)dd.pays=pays;if(x.ask&&typeof x.ask==='object')dd.ask={last:str(x.ask.last),n:isNum(x.ask.n)?x.ask.n:0,pend:str(x.ask.pend)};out.debts.push(dd);
  });
  var bd=d.budgets;
  if(bd&&typeof bd==='object'&&!Array.isArray(bd))Object.keys(bd).forEach(function(k){if(isNum(bd[k])&&bd[k]>0)out.budgets[str(k)]=bd[k]});
@@ -1905,10 +1963,10 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(!$
 /* ---------- guided tour ---------- */
 var TSTEPS=[
  {t:'Welcome to Cedi Tracker',b:'Here is a quick look at what the app can do. It takes about a minute, and you can skip it at any time. You can replay it later from Settings or About.',pg:'home'},
- {t:'Your balance',b:'This is your balance. Money left at the end of a month is carried forward, so each new month starts with the balance of the month before. The line under Money in and Money out shows how much was brought forward. Money you move into Savings or Investment is shown on its own line, and is not counted as spending. Tap the number or the Hide button to blur it, so nobody sees it by accident.',pg:'home',sel:'.balrow'},
+ {t:'Your balance',b:'This is your balance. Money left at the end of a month is carried forward, so each new month starts with the balance of the month before. The line under Money in and Money out shows how much was brought forward. Money you move into Savings or Investment, or lend to someone, is shown on its own line and is not counted as spending. Tap the number or the Hide button to blur it, so nobody sees it by accident.',pg:'home',sel:'.balrow'},
  {t:'Record money',b:'Choose Received for money in or Spent for money out, type the amount, then tap Add entry. If you have set up accounts, pick which account the money is in. Forgot something? You can record entries up to 30 days back.',pg:'home',sel:'#pg-home .seg'},
- {t:'Categories',b:'Pick a category for each entry. Choose "+ New category" to add your own, and rename or delete your own later. Some are special: Loan, Debt and Debt repayment update your Debts, and Savings and Investment feed their own pages.',pg:'home',sel:'#cat'},
- {t:'Where your money went',b:'These bars show how much you spent in each category. The colour moves from green to red as the amount grows, so big spending stands out. Savings and investment are left out, because that money is moved, not spent.',pg:'home',sel:'#bars',up:1},
+ {t:'Categories',b:'Pick a category for each entry. Choose "+ New category" to add your own, and rename or delete your own later. Some are special: Loan, Money lent, Debt and Debt repayment update your Debts, and Savings and Investment feed their own pages.',pg:'home',sel:'#cat'},
+ {t:'Where your money went',b:'These bars show how much you spent in each category. The colour moves from green to red as the amount grows, so big spending stands out. Savings, investment and money you lend are left out, because that money is moved, not spent.',pg:'home',sel:'#bars',up:1},
  {t:'Budgets',b:'Set a monthly limit for a spending category. The bar fills as you spend, and you get an alert at 25%, 50%, 75% and 100%.',pg:'home',sel:'#bcat',up:1},
  {t:'Day, week and month',b:'See every day of this week (tap a day to open it in Summary), each week of this month, and the whole month at a glance.',pg:'home',sel:'#days',up:1},
  {t:'Today\'s entries',b:'Your entries for today appear here with Edit and delete buttons. Each entry also records the time. Older days are in Summary.',pg:'home',sel:'#list',up:1},
@@ -1919,7 +1977,7 @@ var TSTEPS=[
  {t:'Accounts',b:'Add accounts such as Cash, MoMo and Bank. Pick the account when you add an entry, move money between accounts, and tap Check to compare an account with its real balance.',pg:'acct',sel:'#pg-acct .card'},
  {t:'Savings and Investment',b:'Money you spend into Savings or Investment is added here, and money you receive from them is taken off. "Opening amount" is what you already had before using the app.',pg:'sav',sel:'#savT'},
  {t:'Savings goals',b:'Add goals with a target amount and an optional date. Your savings fill the goals in order from the top, and each goal shows how much is left and roughly what to put aside each month.',pg:'sav',sel:'#goalsCard'},
- {t:'Debts',b:'Track money you owe and money owed to you. Receiving a Loan, or paying a Debt from the Home page, updates this automatically. Add a due date to get reminders 7, 3 and 1 day before, and on the day. Tick debts to export a statement.',pg:'debts',sel:'.dsum'},
+ {t:'Debts',b:'Track money you owe and money owed to you. Receiving a Loan, lending money (Spent, then Money lent) or paying a Debt from the Home page updates this automatically. When someone pays what they owe you, tap Pay in full or Record payment and the money is added to your balance. Payment for work counts as income and towards tithe, but lent money paid back does not. Add a due date to get reminders 7, 3 and 1 day before, and on the day. Tick debts to export a statement.',pg:'debts',sel:'.dsum'},
  {t:'Expecting money',b:'Add money you expect to receive, with a date. You get reminders 7, 3 and 1 day before, and a question on the day. If it did not arrive, it moves to Debts and the app asks each morning for a week.',pg:'exp',sel:'#xw'},
  {t:'Tithe and charity setup',b:'When you first set up the app, you are asked if you pay tithe. If you do, you choose the percentage (10% is usual) and how it is worked out: from your total income for the month, or from what is left after running costs such as fuel and car maintenance. If you say no, no Tithe item is created, and you can set it up here in Settings at any time.',pg:'set',sel:'#givCard'},
  {t:'Tithe month by month',b:'The Tithe page in the menu adds up this month\'s tithe day by day. When the month ends you get a reminder, and during the first week of the new month you can tap Paid or Not paid. Paid moves it to Tithe paid. Not paid moves it to Tithe owed while the new month starts adding up. If you already have income recorded from earlier months, the app offers to work out those months too, and asks which ones you have already paid.',pg:'set',sel:'#givCard'},
@@ -2115,7 +2173,7 @@ function recAdd(r){
 }
 function recFill(){
  var t=$('rt').value,old=$('rc').value;
- var l=allCats(t).filter(function(c){return c!=='Loan'&&c!=='Debt'&&c!=='Debt repayment'&&!(t==='in'&&(c==='Savings'||c==='Investment'))});
+ var l=allCats(t).filter(function(c){return c!=='Loan'&&c!=='Debt'&&c!=='Money lent'&&c!=='Debt repayment'&&!(t==='in'&&(c==='Savings'||c==='Investment'))});
  $('rc').innerHTML=l.map(function(c){return '<option'+(c===old?' selected':'')+'>'+esc(c)+'</option>'}).join('');
 }
 function recDays(){
@@ -2180,7 +2238,7 @@ function rac(){
   var b=acctBal(a.id),open=ACUI.chk===a.id;tot+=b;
   h+='<div class="row"><span class="nm"><b>'+esc(a.name)+'</b></span><span><b class="sb'+(b<0?' out':'')+'">'+money(b)+'</b><button class="pd" data-ack="'+esc(a.id)+'">'+(open?'Close':'Check')+'</button><button class="pd" data-acr="'+esc(a.id)+'">Rename</button><button aria-label="Delete account" data-acd="'+esc(a.id)+'">×</button></span>';
   if(open){
-   h+='<div class="pf" style="width:100%"><input id="ckV" type="number" inputmode="decimal" step="0.01" placeholder="Balance in your real '+esc(a.name)+' account"><button class="pd" id="ckGo">Compare</button></div>';
+   h+='<label class="lbl" for="ckV" style="width:100%">Balance in your real '+esc(a.name)+' account</label><div class="pf" style="width:100%;margin-top:0"><input id="ckV" type="number" inputmode="decimal" step="0.01" placeholder="Amount you have now"><button class="pd" id="ckGo">Compare</button></div>';
    var r=ACUI.res;
    if(r){
     if(Math.abs(r.diff)<0.005)h+='<p class="empty" style="width:100%">It matches. Your records agree with the account.</p>';
@@ -2275,7 +2333,7 @@ function rov(){
   svg+='<rect class="cbi" x="'+(x0-bw-1).toFixed(1)+'" y="'+(H-pb-hi).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hi.toFixed(1)+'" rx="2"/><rect class="cbo" x="'+(x0+1).toFixed(1)+'" y="'+(H-pb-ho).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+ho.toFixed(1)+'" rx="2"/><text class="ct" x="'+x0.toFixed(1)+'" y="'+(H-9)+'" text-anchor="middle">'+lb+'</text>';
  });
  svg+='</svg>';
- $('ovChart').innerHTML=svg+'<p class="empty" style="margin:4px 0 10px"><span class="dot" style="background:var(--in)"></span>Money in &nbsp; <span class="dot" style="background:var(--out)"></span>Money out. Savings and investment are not counted as spending.</p>';
+ $('ovChart').innerHTML=svg+'<p class="empty" style="margin:4px 0 10px"><span class="dot" style="background:var(--in)"></span>Money in &nbsp; <span class="dot" style="background:var(--out)"></span>Money out. Savings, investment and money you lend are not counted as spending.</p>';
  var st=' style="grid-template-columns:1.3fr 1fr 1fr 1fr"';
  $('ovTab').innerHTML='<div class="rw rh"'+st+'><span></span><span>In</span><span>Out</span><span>Left</span></div>'+data.slice().reverse().map(function(d){var l=cents(d.inc-d.exp);return '<div class="rw"'+st+'><span>'+MSHORT[+d.k.slice(5,7)-1]+' '+d.k.slice(0,4)+'</span><span class="in">'+fmt(d.inc)+'</span><span class="out">'+fmt(d.exp)+'</span><span class="'+(l<0?'out':'in')+'">'+(l<0?'-':'')+fmt(Math.abs(l))+'</span></div>'}).join('');
 }
@@ -2346,7 +2404,7 @@ function impType(v){
  return '';
 }
 function colOf(h,re){for(var i=0;i<h.length;i++)if(re.test(h[i]))return i;return -1}
-var IMPSP=['loan','debt','debt repayment','savings','investment','transfer in','transfer out','opening balance'];
+var IMPSP=['loan','money lent','debt','debt repayment','savings','investment','transfer in','transfer out','opening balance'];
 function impParse(rows){
  if(!rows||rows.length<2){impMsg('That file has no records in it.');return}
  var h=rows[0].map(function(x){return String(x===undefined||x===null?'':x).trim().toLowerCase()});

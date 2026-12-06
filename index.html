@@ -231,10 +231,11 @@
 <button class="ghost" id="cdel" hidden style="margin-top:0;margin-bottom:8px">Delete this category</button>
 <button class="ghost" id="crn" hidden style="margin-top:0;margin-bottom:8px">Rename this category</button>
 <div id="loanbox" hidden>
-  <label class="lbl" for="lwho">Loan details (required)</label>
-  <input id="lwho" type="text" placeholder="Who gave you the loan?" maxlength="60">
-  <input id="ldue" type="date" aria-label="Repayment due date (optional)">
-  <p class="empty" style="margin-bottom:8px">This will also be added to Debts under "I owe". The date above is the optional repayment due date.</p>
+  <label class="lbl" id="lwlbl" for="lwho">Who gave you the loan? (required)</label>
+  <input id="lwho" type="text" placeholder="Name" maxlength="60">
+  <label class="lbl" id="ldlbl" for="ldue">Repayment due date (optional)</label>
+  <input id="ldue" type="date">
+  <p class="empty" id="lhelp" style="margin-bottom:8px">This will also be added to Debts under "I owe". The date above is the optional repayment due date.</p>
 </div>
 <div id="debtbox" hidden>
   <label class="lbl" id="dlbl" for="dsel">Whose debt are you clearing? (required)</label>
@@ -251,8 +252,11 @@
 
 <div class="card" id="trcard" hidden><h2>Send money to another profile</h2>
 <p class="empty" style="margin-bottom:8px">Takes the money out of this profile and adds it as money in to the profile you choose. Profiles with their own PIN are not listed.</p>
-<select id="trto" aria-label="Send to"></select>
+<label class="lbl" for="trto">Send to which profile?</label>
+<select id="trto"></select>
+<label class="lbl" for="tra">Amount</label>
 <input id="tra" type="number" inputmode="decimal" placeholder="Amount" min="0" step="0.01">
+<label class="lbl" for="trn">Note (optional)</label>
 <input id="trn" type="text" placeholder="Note (optional)">
 <p class="err" id="trmsg" role="alert"></p>
 <button class="add" id="trgo">Send</button></div>
@@ -261,7 +265,9 @@
 <div class="card"><h2>Budgets</h2>
 <p class="empty" style="margin-bottom:8px">Set a monthly limit for a spending category. It applies to every month. You get an alert at 25%, 50%, 75% and 100%.</p>
 <p class="empty" id="lgb" style="margin-bottom:8px"></p>
-<select id="bcat" aria-label="Category"></select>
+<label class="lbl" for="bcat">Spending category</label>
+<select id="bcat"></select>
+<label class="lbl" for="bamt">Monthly budget amount</label>
 <input id="bamt" type="number" inputmode="decimal" placeholder="Monthly budget" min="0" step="0.01">
 <button class="add" id="bsave">Set budget</button>
 <div id="blist" style="margin-top:12px"></div></div>
@@ -319,16 +325,22 @@
 <p class="empty" style="margin-bottom:8px">See where your money is, for example cash, mobile money and bank. Pick the account when you add an entry. Tap Check to compare an account with its real balance.</p>
 <div id="acList"></div></div>
 <div class="card"><h2>Add an account</h2>
+<label class="lbl" for="acName">Account name</label>
+<input id="acName" type="text" maxlength="30" placeholder="e.g. Cash, MoMo, Bank">
 <div class="chips" id="acQuick"></div>
-<input id="acName" type="text" maxlength="30" placeholder="Account name (e.g. Cash, MoMo, Bank)">
-<input id="acBal" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Money in it right now (optional)">
+<label class="lbl" for="acBal">Initial amount (optional)</label>
+<input id="acBal" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Money in it right now">
 <p class="err" id="acMsg" role="alert"></p>
 <button class="add" id="acAdd">Add account</button></div>
 <div class="card" id="mvCard" hidden><h2>Move money between accounts</h2>
-<select id="mvF" aria-label="From account"></select>
-<select id="mvT" aria-label="To account"></select>
-<input id="mvA" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount">
-<input id="mvN" type="text" maxlength="100" placeholder="Note (optional)">
+<label class="lbl" for="mvF">Account to debit (the money leaves this account)</label>
+<select id="mvF"></select>
+<label class="lbl" for="mvT">Account to credit (the money goes into this account)</label>
+<select id="mvT"></select>
+<label class="lbl" for="mvA">Amount</label>
+<input id="mvA" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount to move">
+<label class="lbl" for="mvN">Note (optional)</label>
+<input id="mvN" type="text" maxlength="100" placeholder="What is this for?">
 <p class="err" id="mvMsg" role="alert"></p>
 <button class="add" id="mvGo">Move money</button>
 <div id="mvList" style="margin-top:10px"></div></div>
@@ -343,10 +355,18 @@
 <div class="card"><h2>Debts</h2>
 <div class="dsum"><div>I owe<b class="out" id="oweT">0.00</b></div><div>Owed to me<b class="in" id="owedT">0.00</b></div></div>
 <div class="seg2" id="dseg"><button data-d="owe" class="on">I owe</button><button data-d="owed">Owed to me</button></div>
+<p class="empty" id="dhelp" style="margin-bottom:8px"></p>
+<label class="lbl" for="dwho">Person's name</label>
 <input id="dwho" type="text" placeholder="Person's name" maxlength="60">
+<label class="lbl" for="damt">Amount</label>
 <input id="damt" type="number" inputmode="decimal" placeholder="Amount" min="0" step="0.01">
+<label class="lbl" for="dnote">What it is for (optional)</label>
 <input id="dnote" type="text" placeholder="What it's for (optional)" maxlength="200">
-<input id="ddue" type="date" aria-label="Due date (optional)">
+<div id="dsrcbox" hidden><label class="lbl" for="dsrc">Why are they paying you?</label>
+<select id="dsrc"><option value="svc">Work or a service I did</option><option value="lent">Money I lent earlier</option></select>
+<p class="empty" style="margin-bottom:8px">Payment for work counts as income and towards tithe. Money you lent earlier does not count as income when it is paid back.</p></div>
+<label class="lbl" for="ddue">Due date (optional)</label>
+<input id="ddue" type="date">
 <button class="add" id="dsave">Add debt</button>
 <button class="ghost" id="dcancel" hidden>Cancel editing</button>
 <div id="dlist" style="margin-top:12px"></div></div>
@@ -366,8 +386,11 @@
 <section class="pg" id="pg-exp" hidden>
 <div class="card"><h2>Money I am expecting</h2>
 <p class="empty" style="margin-bottom:8px">With a date, you get reminders 7, 3 and 1 day before and a question on the day. With no date, it goes straight to "Owed to me" in Debts.</p>
-<input id="xw" type="text" placeholder="Who is it from?" maxlength="60">
+<label class="lbl" for="xw">Who is it from?</label>
+<input id="xw" type="text" placeholder="Name" maxlength="60">
+<label class="lbl" for="xa">Amount</label>
 <input id="xa" type="number" inputmode="decimal" placeholder="Amount" min="0" step="0.01">
+<label class="lbl" for="xn">What it is for (optional)</label>
 <input id="xn" type="text" placeholder="What it is for (optional)" maxlength="80">
 <label class="lbl" for="xd">Expected date (optional)</label>
 <input id="xd" type="date">
@@ -484,7 +507,7 @@
 <!-- ABOUT -->
 <section class="pg" id="pg-about" hidden>
 <div class="card"><h2>About Cedi Tracker</h2>
-<p class="empty" style="line-height:1.6;color:var(--ink)">Cedi Tracker is a simple personal finance app for tracking money received and spent, monthly budgets, savings, investments and debts. Version 4.1.</p>
+<p class="empty" style="line-height:1.6;color:var(--ink)">Cedi Tracker is a simple personal finance app for tracking money received and spent, monthly budgets, savings, investments and debts. Version 4.3.</p>
 <div class="gh">What it does</div>
 <p class="empty" style="line-height:1.6">Daily, weekly and monthly totals, spending by category, budget alerts, linked savings, investment and debt records, Excel and text statements, tithe and charity tracking, accounts, savings goals, an overview with net worth, up to 3 profiles, an optional PIN lock and daily summaries.</p>
 <button class="pd" id="tourAbout" style="margin:10px 0">Take the app tour</button>
