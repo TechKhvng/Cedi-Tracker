@@ -70,7 +70,7 @@ function gclean(g){
   var pct=+c.pct;if(!(pct>0&&pct<=100))return;
   var costs=[];
   if(Array.isArray(c.costs))c.costs.forEach(function(x){if(typeof x!=='string')return;x=x.trim().slice(0,60);if(x&&!reserved(x)&&costs.indexOf(x)<0)costs.push(x)});
-  o[k]={pct:Math.round(pct*100)/100,basis:c.basis==='net'?'net':'gross',costs:costs,start:MT.test(c.start)?c.start:today().slice(0,7),rec:c.rec!==false};
+  o[k]={pct:Math.round(pct*100)/100,basis:c.basis==='net'?'net':'gross',costs:costs,start:MT.test(c.start)?c.start:today().slice(0,7),rec:c.rec!==false,bk:c.bk==='y'||c.bk==='n'?c.bk:''};
  });
  if(Array.isArray(g.recs))g.recs.forEach(function(r){
   if(!r||GKINDS.indexOf(r.k)<0||!isNum(r.id)||!MT.test(r.m)||!isNum(r.a)||r.a<0)return;
@@ -1450,6 +1450,7 @@ function bindG(){
  document.querySelectorAll('[data-gn]').forEach(function(b){b.onclick=function(){var r=gRec(b.dataset.gn);if(r&&r.s==='pending')gNot(r)}});
  document.querySelectorAll('[data-gu]').forEach(function(b){b.onclick=function(){var r=gRec(b.dataset.gu);if(r&&r.s==='paid')gUndo(r)}});
  document.querySelectorAll('[data-gchg]').forEach(function(b){b.onclick=function(){startWizard(b.dataset.gchg)}});
+ document.querySelectorAll('[data-gbk]').forEach(function(b){b.onclick=function(){openBack(b.dataset.gbk,true)}});
  document.querySelectorAll('[data-grm]').forEach(function(b){b.onclick=function(){gRemove(b.dataset.grm)}});
  document.querySelectorAll('[data-grec]').forEach(function(b){b.onchange=function(){var c=GV[b.dataset.grec];if(c){c.rec=b.checked;gsave()}}});
 }
@@ -1472,11 +1473,11 @@ function gPage(k){
  h+='</div>';
  pend.filter(function(r){return t>r.u}).forEach(function(r){h+='<div class="card pc"><b>Have you paid your '+lc+' for '+esc(monthName(r.m))+'?</b><small>'+CUR+fmt(r.a)+'</small><div class="pf"><button class="pd" data-gp="'+r.id+'">Paid</button><button class="pd" data-gn="'+r.id+'">Not paid</button></div></div>'});
  h+='<div class="card"><h2>'+nm+' owed</h2>'+(owed.length?owed.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>Not paid yet</small></span><span class="out"><b>'+fmt(r.a)+'</b><button class="pd" data-gp="'+r.id+'">Paid</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total owed: <b class="out">'+CUR+fmt(tot(owed))+'</b></p>':'<p class="empty">Nothing owed.</p>')+'</div>';
- h+='<div class="card"><h2>'+nm+' paid</h2>'+(paid.length?paid.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>Paid '+esc(r.pd)+'</small></span><span class="in"><b>'+fmt(r.a)+'</b><button class="pd" data-gu="'+r.id+'">Undo</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total paid: <b class="in">'+CUR+fmt(tot(paid))+'</b></p>':'<p class="empty">Nothing marked as paid yet.</p>')+'</div>';
+ h+='<div class="card"><h2>'+nm+' paid</h2>'+(paid.length?paid.map(function(r){return '<div class="row"><span><b>'+esc(monthName(r.m))+'</b><small>'+(r.pd?'Paid '+esc(r.pd):'Paid before')+'</small></span><span class="in"><b>'+fmt(r.a)+'</b><button class="pd" data-gu="'+r.id+'">Undo</button></span></div>'}).join('')+'<p class="empty" style="margin-top:6px">Total paid: <b class="in">'+CUR+fmt(tot(paid))+'</b></p>':'<p class="empty">Nothing marked as paid yet.</p>')+'</div>';
  h+='<div class="card"><h2>'+nm+' settings</h2><p class="empty" style="margin-bottom:8px">Calculated as '+gBasisText(cfg)+'.</p>'
   +'<p class="empty" style="margin-bottom:8px">Counted as income: all money received except loans, debt repayments, savings and investment withdrawals, transfers between profiles and your opening balance.</p>'
   +'<label class="opt"><input type="checkbox" data-grec="'+k+'"'+(cfg.rec?' checked':'')+'>Record it as money out when I tap Paid</label>'
-  +'<div class="pf"><button class="pd" data-gchg="'+k+'">Change how it is calculated</button><button class="pd" data-grm="'+k+'">Remove this section</button></div></div>';
+  +'<div class="pf">'+(gBack(k).length?'<button class="pd" data-gbk="'+k+'">Calculate earlier months</button>':'')+'<button class="pd" data-gchg="'+k+'">Change how it is calculated</button><button class="pd" data-grm="'+k+'">Remove this section</button></div></div>';
  $('pg-'+k).innerHTML=h;bindG();
 }
 function rgs(){
@@ -1495,6 +1496,78 @@ function rg(){
   if(GV[k])gPage(k);else $('pg-'+k).innerHTML='';
  });
  rgs();
+}
+
+/* ---------- giving: earlier months (before the section was set up) ---------- */
+var GB={k:'',ph:'',direct:false,rows:[]};
+/* months before the start month that have income but no record yet, with the amount worked out for each */
+function gBack(k){
+ var cfg=GV[k],first='';
+ if(!cfg)return [];
+ items.forEach(function(x){if(gIncome(x)){var m=x.d.slice(0,7);if(!first||m<first)first=m}});
+ var last=prevMonth(cfg.start);
+ if(!first||first>last)return [];
+ return gMonths(first,last).filter(function(m){return !gFind(k,m)}).map(function(m){var c=gCalc(k,m);return {m:m,a:c.a,base:c.base}}).filter(function(r){return r.a>=0.005});
+}
+function openBack(k,direct){
+ var cfg=GV[k],rows=gBack(k);
+ if(!cfg||!rows.length){if(direct)toast('Nothing to calculate','There is no income recorded in earlier months.');return}
+ GB={k:k,ph:direct?'review':'ask',direct:!!direct,rows:rows};
+ $('gbk').hidden=false;gbDraw();
+}
+function gbDraw(){
+ var k=GB.k,cfg=GV[k],nm=GNAME[k],lc=nm.toLowerCase(),rows=GB.rows,n=rows.length,msg=$('gbMsg');
+ msg.textContent='';
+ if(GB.ph==='ask'){
+  $('gbT').textContent=nm+' for earlier months?';
+  $('gbS').textContent='You have income recorded before '+monthName(cfg.start)+', when '+lc+' started adding up. Would you like me to work out your '+lc+' for '+n+(n===1?' earlier month':' earlier months')+' ('+(n===1?monthName(rows[0].m):monthName(rows[0].m)+' to '+monthName(rows[n-1].m))+')? You will then be asked which ones you have already paid.';
+  $('gbBody').innerHTML='';
+  $('gbYes').textContent='Yes, calculate them';$('gbNo').textContent='No, thanks';
+  return;
+ }
+ var tot=cents(rows.reduce(function(s,r){return s+r.a},0));
+ $('gbT').textContent=nm+' for earlier months';
+ $('gbS').textContent='Worked out as '+gBasisShort(cfg)+'. For each month, choose Paid if you have already paid it, or Not paid if you have not. Paid months go under '+nm+' paid, and not paid months go under '+nm+' owed. Nothing is added to your money out for months you mark as paid.';
+ $('gbBody').innerHTML='<div class="pf"><button class="pd" id="gbAllP">All paid</button><button class="pd" id="gbAllN">None paid</button></div>'
+  +rows.map(function(r){return '<div class="row"><span class="nm"><b>'+esc(monthName(r.m))+'</b><small>'+CUR+fmt(r.a)+' · '+cfg.pct+'% of '+CUR+fmt(r.base)+'</small></span><span><select data-gbm="'+r.m+'" aria-label="Paid or not paid for '+esc(monthName(r.m))+'" style="width:auto;margin:0"><option value="">Choose</option><option value="paid">Paid</option><option value="owed">Not paid</option></select></span></div>'}).join('')
+  +'<p class="empty" style="margin:10px 0 14px">Total for these months: <b class="in">'+CUR+fmt(tot)+'</b></p>';
+ $('gbAllP').onclick=function(){document.querySelectorAll('#gbBody [data-gbm]').forEach(function(s){s.value='paid'})};
+ $('gbAllN').onclick=function(){document.querySelectorAll('#gbBody [data-gbm]').forEach(function(s){s.value='owed'})};
+ $('gbYes').textContent='Add to my records';$('gbNo').textContent='Cancel';
+}
+function gbClose(decline){
+ var k=GB.k,c=GV[k],nm=GNAME[k]||'';
+ $('gbk').hidden=true;
+ if(decline&&c&&!c.bk){c.bk='n';gsave();if(!GB.direct)toast('No problem','You can work out earlier months later from the '+nm+' page.')}
+ GB={k:'',ph:'',direct:false,rows:[]};
+ setTimeout(maybeBackAsk,0);
+}
+function gbSave(){
+ var k=GB.k,cfg=GV[k],nm=GNAME[k],pick=dict(),bad=false,p=0,o=0,po=0,oo=0;
+ if(!cfg){gbClose(false);return}
+ document.querySelectorAll('#gbBody [data-gbm]').forEach(function(s){if(!s.value)bad=true;pick[s.dataset.gbm]=s.value});
+ if(bad){$('gbMsg').textContent='Choose Paid or Not paid for every month, or use the buttons at the top.';return}
+ GB.rows.forEach(function(r){
+  if(gFind(k,r.m)||!pick[r.m])return;
+  GV.recs.push({id:Date.now()+Math.random(),k:k,m:r.m,a:r.a,s:pick[r.m],pd:'',nn:0,nl:'',u:''});
+  if(pick[r.m]==='paid'){p++;po=cents(po+r.a)}else{o++;oo=cents(oo+r.a)}
+ });
+ cfg.bk='y';gsave();
+ $('gbk').hidden=true;GB={k:'',ph:'',direct:false,rows:[]};
+ renderAll();
+ toast('Earlier months added',(p?p+(p===1?' month':' months')+' ('+CUR+fmt(po)+') under '+nm+' paid':'')+(p&&o?' and ':'')+(o?o+(o===1?' month':' months')+' ('+CUR+fmt(oo)+') under '+nm+' owed':'')+'.');
+ setTimeout(maybeBackAsk,0);
+}
+$('gbYes').onclick=function(){if(GB.ph==='ask'){GB.ph='review';gbDraw()}else gbSave()};
+$('gbNo').onclick=function(){gbClose(true)};
+/* one-time question for anyone who already has a section set up and has income from earlier months */
+function maybeBackAsk(){
+ if(locked||!uname||!$('wz').hidden||!$('tour').hidden||!$('tkmod').hidden||!$('wmod').hidden||!$('gnew').hidden||!$('gbk').hidden)return false;
+ for(var i=0;i<GKINDS.length;i++){
+  var k=GKINDS[i],c=GV[k];
+  if(c&&!c.bk&&gBack(k).length){openBack(k,false);return true}
+ }
+ return false;
 }
 
 /* ---------- first-time setup guide ---------- */
@@ -1603,7 +1676,7 @@ function wzGive(){
  var o=WZ.only,made=[];
  function one(k,p,pct){
   var net=WZ[p+'basis']==='net'&&WZ[p+'cost'].length>0,old=GV[k];
-  GV[k]={pct:pct,basis:net?'net':'gross',costs:net?WZ[p+'cost'].slice():[],start:old?old.start:today().slice(0,7),rec:old?old.rec:true};
+  GV[k]={pct:pct,basis:net?'net':'gross',costs:net?WZ[p+'cost'].slice():[],start:old?old.start:today().slice(0,7),rec:old?old.rec:true,bk:old?old.bk:''};
   made.push(GNAME[k]);
  }
  if(o==='tithe'||(!o&&WZ.tyn==='y')){var tp=parseFloat(WZ.tpct);if(tp>0&&tp<=100)one('tithe','t',tp)}
@@ -1615,6 +1688,7 @@ function wzFinish(){
  if(WZ.only){
   var m1=wzGive();$('wz').hidden=true;WZ=null;renderAll();
   if(m1.length)toast(m1[0]+' saved','Find it in the menu. It adds up from the start of this month.');
+  maybeBackAsk();
   return;
  }
  var t=today(),bal=cents(parseFloat(WZ.bal)),sv=cents(parseFloat(WZ.sav)),iv=cents(parseFloat(WZ.inv));
@@ -1629,6 +1703,7 @@ function wzFinish(){
  var made=wzGive();
  lsSet(SK,'1');lsSet(GAK,'1');$('wz').hidden=true;WZ=null;renderAll();
  toast('All set','Your starting details are saved.'+(made.length?' '+made.join(' and ')+' '+(made.length>1?'are':'is')+' now in the menu.':'')+' You can change anything later.');
+ maybeBackAsk();
 }
 $('wzNext').onclick=function(){var e=wzTake(true);if(e){$('wzMsg').textContent=e;return}var n=wzNextIdx();if(n<0)wzFinish();else{WZ.i=n;wzShow()}};
 $('wzSkip').onclick=function(){var n=wzNextIdx();if(n<0)wzFinish();else{WZ.i=n;wzShow()}};
@@ -1847,7 +1922,7 @@ var TSTEPS=[
  {t:'Debts',b:'Track money you owe and money owed to you. Receiving a Loan, or paying a Debt from the Home page, updates this automatically. Add a due date to get reminders 7, 3 and 1 day before, and on the day. Tick debts to export a statement.',pg:'debts',sel:'.dsum'},
  {t:'Expecting money',b:'Add money you expect to receive, with a date. You get reminders 7, 3 and 1 day before, and a question on the day. If it did not arrive, it moves to Debts and the app asks each morning for a week.',pg:'exp',sel:'#xw'},
  {t:'Tithe and charity setup',b:'When you first set up the app, you are asked if you pay tithe. If you do, you choose the percentage (10% is usual) and how it is worked out: from your total income for the month, or from what is left after running costs such as fuel and car maintenance. If you say no, no Tithe item is created, and you can set it up here in Settings at any time.',pg:'set',sel:'#givCard'},
- {t:'Tithe month by month',b:'The Tithe page in the menu adds up this month\'s tithe day by day. When the month ends you get a reminder, and during the first week of the new month you can tap Paid or Not paid. Paid moves it to Tithe paid. Not paid moves it to Tithe owed while the new month starts adding up.',pg:'set',sel:'#givCard'},
+ {t:'Tithe month by month',b:'The Tithe page in the menu adds up this month\'s tithe day by day. When the month ends you get a reminder, and during the first week of the new month you can tap Paid or Not paid. Paid moves it to Tithe paid. Not paid moves it to Tithe owed while the new month starts adding up. If you already have income recorded from earlier months, the app offers to work out those months too, and asks which ones you have already paid.',pg:'set',sel:'#givCard'},
  {t:'Charity giving',b:'You can also add a Charity section, for example if you do not pay tithe but want to give a percentage of your income to charity. You choose any percentage, and it works the same way, with its own page, reminders, owed and paid lists.',pg:'set',sel:'#givCard'},
  {t:'Your tithe page',b:'This is your tithe page. The top card shows what has added up so far this month, with a day by day list. Below it you see what is waiting for your answer, what you owe, and what you have paid. How it is calculated can be changed at the bottom.',pg:'tithe',sel:'#pg-tithe .card',when:function(){return !!GV.tithe}},
  {t:'Your charity page',b:'This is your charity page. It adds up the percentage you chose, day by day, and works like the tithe page: reminders at month end, then Paid or Not paid, with owed and paid lists below.',pg:'charity',sel:'#pg-charity .card',when:function(){return !!GV.charity}},
@@ -1876,7 +1951,7 @@ function tourShow(){
  $('tourNext').focus();
 }
 function tourOpen(){tourBuild();TI=0;$('tour').hidden=false;tourShow()}
-function tourClose(){tourClear();$('tour').hidden=true;$('tour').classList.remove('dim');closeMenu();showPage('home');if(!maybeWizard())maybeGiveAsk()}
+function tourClose(){tourClear();$('tour').hidden=true;$('tour').classList.remove('dim');closeMenu();showPage('home');if(!maybeWizard()&&!maybeGiveAsk())maybeBackAsk()}
 $('tourNext').onclick=function(){if(TI>=TS.length-1)tourClose();else{TI++;tourShow()}};
 $('tourBack').onclick=function(){if(TI>0){TI--;tourShow()}};
 $('tourSkip').onclick=tourClose;
@@ -1884,9 +1959,9 @@ function maybeTour(){
  if(locked||!uname||ls(TK,'')||!$('tkmod').hidden||!$('tour').hidden||!$('wmod').hidden)return false;
  $('tkmod').hidden=false;return true;
 }
-function afterUnlock(){if(!maybeTour()&&!maybeWizard())maybeGiveAsk()}
+function afterUnlock(){if(!maybeTour()&&!maybeWizard()&&!maybeGiveAsk())maybeBackAsk()}
 $('tkYes').onclick=function(){lsSet(TK,'1');$('tkmod').hidden=true;tourOpen()};
-$('tkNo').onclick=function(){lsSet(TK,'1');$('tkmod').hidden=true;if(!maybeWizard())maybeGiveAsk()};
+$('tkNo').onclick=function(){lsSet(TK,'1');$('tkmod').hidden=true;if(!maybeWizard()&&!maybeGiveAsk())maybeBackAsk()};
 $('tourSet').onclick=tourOpen;
 $('tourAbout').onclick=tourOpen;
 

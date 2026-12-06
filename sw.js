@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cedi-tracker-v13';
+const CACHE_NAME = 'cedi-tracker-v14';
 
 // If the network has not answered after this long, show the saved copy instead
 const NETWORK_TIMEOUT = 3000;
